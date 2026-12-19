@@ -411,7 +411,9 @@ set(MGA_RUNTIME_SRCS
   ${RT}/audio_mixer.c
   ${RT}/sas_reverb.c
   ${RT}/savedata.c
-  ${RT}/ge.c)
+  ${RT}/ge.c
+  ${RT}/texrep.c
+  ${RT}/texrep_loader.c)
 if(WIN32)
   list(APPEND MGA_RUNTIME_SRCS
     ${RT}/gui.c
@@ -465,14 +467,39 @@ if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     ${PSP_RECOMP_DIR}/third_party/xbrz/xbrz.cpp)
 endif()
 
+set(MGA_TEXREP_INCLUDES
+  "${PSP_RECOMP_DIR}/third_party/xxhash"
+  "${PSP_RECOMP_DIR}/third_party/stb")
+set(MGA_HAVE_LIBKTX OFF)
+find_package(Ktx CONFIG QUIET)
+if(Ktx_FOUND)
+  set(MGA_HAVE_LIBKTX ON)
+  set(MGA_LIBKTX_TARGET KTX::ktx)
+else()
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(KTX QUIET ktx)
+    if(KTX_FOUND)
+      set(MGA_HAVE_LIBKTX ON)
+    endif()
+  endif()
+endif()
+
 if(MGA_RUNTIME_ONLY)
   add_library(mga_runtime_compile STATIC ${MGA_RUNTIME_SRCS})
   add_dependencies(mga_runtime_compile mga_at3 mga_savedata_crypto)
-  target_include_directories(mga_runtime_compile PRIVATE "${RT}")
+  target_include_directories(mga_runtime_compile PRIVATE
+    "${RT}" ${MGA_TEXREP_INCLUDES})
   target_compile_definitions(mga_runtime_compile PRIVATE
     _CRT_SECURE_NO_WARNINGS
     SR_GAME_TITLE="Metal Gear Acid"
     SR_ENABLE_KZL_TWIN_STICK=0)
+  if(MGA_HAVE_LIBKTX)
+    target_compile_definitions(mga_runtime_compile PRIVATE SR_HAVE_LIBKTX=1)
+    if(KTX_INCLUDE_DIRS)
+      target_include_directories(mga_runtime_compile PRIVATE ${KTX_INCLUDE_DIRS})
+    endif()
+  endif()
   if(NOT WIN32)
     target_compile_definitions(mga_runtime_compile PRIVATE
       SR_APPLICATION_DATA_NAME="mga-remaster")
@@ -495,7 +522,17 @@ add_executable(mga_driver
   ${RT}/driver.c
   tools/mga/module_policy.c
   ${MGA_RUNTIME_SRCS})
-target_include_directories(mga_driver PRIVATE "${RT}")
+target_include_directories(mga_driver PRIVATE
+  "${RT}" ${MGA_TEXREP_INCLUDES})
+if(MGA_HAVE_LIBKTX)
+  target_compile_definitions(mga_driver PRIVATE SR_HAVE_LIBKTX=1)
+  if(MGA_LIBKTX_TARGET)
+    target_link_libraries(mga_driver PRIVATE ${MGA_LIBKTX_TARGET})
+  else()
+    target_include_directories(mga_driver PRIVATE ${KTX_INCLUDE_DIRS})
+    target_link_libraries(mga_driver PRIVATE ${KTX_LIBRARIES})
+  endif()
+endif()
 target_compile_features(mga_driver PRIVATE cxx_std_17)
 target_compile_options(mga_driver PRIVATE
   ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
@@ -731,6 +768,35 @@ if(BUILD_TESTING)
     target_compile_options(mga_interp_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_interpreter_fallback COMMAND mga_interp_tests)
+
+  add_executable(mga_texrep_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/texrep_test.c
+    ${RT}/texrep.c
+    ${RT}/texrep_loader.c
+    ${RT}/platform.c)
+  target_include_directories(mga_texrep_tests PRIVATE
+    "${RT}" ${MGA_TEXREP_INCLUDES})
+  target_compile_definitions(mga_texrep_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_texrep_tests PRIVATE ${MGA_FP_FLAGS})
+  if(MGA_HAVE_LIBKTX)
+    target_compile_definitions(mga_texrep_tests PRIVATE SR_HAVE_LIBKTX=1)
+    if(MGA_LIBKTX_TARGET)
+      target_link_libraries(mga_texrep_tests PRIVATE ${MGA_LIBKTX_TARGET})
+    else()
+      target_include_directories(mga_texrep_tests PRIVATE ${KTX_INCLUDE_DIRS})
+      target_link_libraries(mga_texrep_tests PRIVATE ${KTX_LIBRARIES})
+    endif()
+  endif()
+  if(NOT WIN32)
+    target_link_libraries(mga_texrep_tests PRIVATE m Threads::Threads)
+  endif()
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_texrep_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_texrep_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_texrep COMMAND mga_texrep_tests)
 
   if(NOT WIN32)
     add_executable(mga_fiber_tests EXCLUDE_FROM_ALL
