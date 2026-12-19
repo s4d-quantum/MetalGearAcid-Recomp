@@ -40,6 +40,13 @@ unset(MGA_HARDWARE_DEFAULT)
 option(MGA_FETCH_SDL3
        "Download the pinned SDL3 development package when it is not installed"
        ON)
+option(MGA_ENABLE_IMGUI
+       "Build the Dear ImGui F1 in-game settings overlay (Vulkan)"
+       ON)
+option(MGA_FETCH_IMGUI
+       "Download pinned Dear ImGui when MGA_IMGUI_DIR is not set"
+       ON)
+set(MGA_IMGUI_DIR "" CACHE PATH "Optional local Dear ImGui source directory")
 
 if(MGA_RUNTIME_ONLY AND (MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN))
   message(FATAL_ERROR
@@ -405,6 +412,7 @@ set(MGA_RUNTIME_SRCS
   ${RT}/graphics_config.c
   ${RT}/graphics_auto.c
   ${RT}/post_chain.c
+  ${RT}/settings_overlay_state.c
   ${RT}/input_config.c
   ${RT}/input_script.c
   ${RT}/kzl_twinstick.c
@@ -614,6 +622,49 @@ endif()
 if(MGA_ENABLE_VULKAN)
   target_compile_definitions(mga_driver PRIVATE SR_SDL3VK SR_SDL3VK_SMAA)
   target_link_libraries(mga_driver PRIVATE SDL3::SDL3 Vulkan::Vulkan)
+  if(MGA_ENABLE_IMGUI AND NOT MGA_RUNTIME_ONLY)
+    set(MGA_IMGUI_SRC "")
+    if(MGA_IMGUI_DIR AND EXISTS "${MGA_IMGUI_DIR}/imgui.cpp")
+      set(MGA_IMGUI_SRC "${MGA_IMGUI_DIR}")
+    elseif(MGA_FETCH_IMGUI)
+      include(FetchContent)
+      FetchContent_Declare(mga_imgui
+        URL
+          "https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9b.tar.gz"
+        URL_HASH
+          "SHA256=8e1bbc76c71d74fef2fb85db7e7ca8eba13d6a86623c54992b60162db554ffdb"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+      FetchContent_MakeAvailable(mga_imgui)
+      set(MGA_IMGUI_SRC "${mga_imgui_SOURCE_DIR}")
+    endif()
+    if(MGA_IMGUI_SRC AND EXISTS "${MGA_IMGUI_SRC}/imgui.cpp")
+      add_library(mga_imgui STATIC
+        "${MGA_IMGUI_SRC}/imgui.cpp"
+        "${MGA_IMGUI_SRC}/imgui_draw.cpp"
+        "${MGA_IMGUI_SRC}/imgui_tables.cpp"
+        "${MGA_IMGUI_SRC}/imgui_widgets.cpp"
+        "${MGA_IMGUI_SRC}/backends/imgui_impl_sdl3.cpp"
+        "${MGA_IMGUI_SRC}/backends/imgui_impl_vulkan.cpp")
+      target_include_directories(mga_imgui PUBLIC
+        "${MGA_IMGUI_SRC}"
+        "${MGA_IMGUI_SRC}/backends")
+      target_compile_features(mga_imgui PUBLIC cxx_std_17)
+      target_link_libraries(mga_imgui PUBLIC SDL3::SDL3 Vulkan::Vulkan)
+      if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+        target_compile_options(mga_imgui PRIVATE /W0 ${MGA_FP_FLAGS})
+      else()
+        target_compile_options(mga_imgui PRIVATE -w ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+      endif()
+      target_sources(mga_driver PRIVATE ${RT}/gpu_sdl3vk/imgui_vk.cpp)
+      target_compile_definitions(mga_driver PRIVATE SR_SDL3VK_IMGUI=1)
+      target_link_libraries(mga_driver PRIVATE mga_imgui)
+      message(STATUS "MGA Dear ImGui overlay enabled (${MGA_IMGUI_SRC})")
+    else()
+      message(WARNING
+        "MGA_ENABLE_IMGUI is ON but Dear ImGui sources were not found; "
+        "building without F1 overlay")
+    endif()
+  endif()
 elseif(MGA_NEED_SDL3)
   target_link_libraries(mga_driver PRIVATE SDL3::SDL3)
 endif()
@@ -769,6 +820,27 @@ if(BUILD_TESTING)
     target_compile_options(mga_post_chain_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_post_chain COMMAND mga_post_chain_tests)
+
+  add_executable(mga_settings_overlay_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/settings_overlay_test.c
+    ${RT}/settings_overlay_state.c
+    ${RT}/graphics_config.c
+    ${RT}/graphics_auto.c
+    ${RT}/post_chain.c
+    ${RT}/gpu_sdl3vk/present_layout.c
+    ${RT}/settings_path.c
+    ${RT}/platform.c)
+  target_include_directories(mga_settings_overlay_tests PRIVATE
+    "${RT}" "${RT}/gpu_sdl3vk")
+  target_compile_definitions(mga_settings_overlay_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_settings_overlay_tests PRIVATE ${MGA_FP_FLAGS})
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_settings_overlay_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_settings_overlay_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_settings_overlay COMMAND mga_settings_overlay_tests)
 
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL
