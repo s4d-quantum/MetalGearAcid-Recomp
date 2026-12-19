@@ -404,6 +404,7 @@ set(MGA_RUNTIME_SRCS
   ${RT}/log_file.c
   ${RT}/graphics_config.c
   ${RT}/graphics_auto.c
+  ${RT}/post_chain.c
   ${RT}/input_config.c
   ${RT}/input_script.c
   ${RT}/kzl_twinstick.c
@@ -457,6 +458,7 @@ if(MGA_ENABLE_VULKAN)
     ${RT}/gpu_sdl3vk/sdl3vk.c
     ${RT}/gpu_sdl3vk/ge_gpu.c
     ${RT}/gpu_sdl3vk/pipeline_cache_vk.c
+    ${RT}/gpu_sdl3vk/post_vk.c
     ${RT}/gpu_sdl3vk/present_layout.c
     ${RT}/gpu_sdl3vk/shader_state.c
     ${RT}/gpu_sdl3vk/smaa_vk.c)
@@ -633,6 +635,32 @@ add_custom_command(TARGET mga_driver POST_BUILD
           "${PSP_RECOMP_DIR}/font"
           "$<TARGET_FILE_DIR:mga_driver>/font")
 
+if(MGA_ENABLE_VULKAN AND NOT MGA_RUNTIME_ONLY)
+  find_program(MGA_GLSLANG_VALIDATOR glslangValidator)
+  if(MGA_GLSLANG_VALIDATOR)
+    file(GLOB MGA_POST_GLSL_FILES CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post/*.glsl")
+    set(MGA_POST_SPV_FILES "")
+    foreach(glsl_file IN LISTS MGA_POST_GLSL_FILES)
+      get_filename_component(glsl_stem "${glsl_file}" NAME_WE)
+      set(spv_file "${CMAKE_CURRENT_BINARY_DIR}/shaders/post/${glsl_stem}.spv")
+      add_custom_command(
+        OUTPUT "${spv_file}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+                "${CMAKE_CURRENT_BINARY_DIR}/shaders/post"
+        COMMAND "${MGA_GLSLANG_VALIDATOR}" -V --target-env vulkan1.0
+                -S frag -o "${spv_file}" "${glsl_file}"
+        DEPENDS "${glsl_file}"
+        COMMENT "Compiling post shader ${glsl_stem}.glsl")
+      list(APPEND MGA_POST_SPV_FILES "${spv_file}")
+    endforeach()
+    if(MGA_POST_SPV_FILES)
+      add_custom_target(mga_post_shaders DEPENDS ${MGA_POST_SPV_FILES})
+      add_dependencies(mga_driver mga_post_shaders)
+    endif()
+  endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
   add_executable(mga_module_loader_tests EXCLUDE_FROM_ALL
@@ -714,6 +742,7 @@ if(BUILD_TESTING)
     ${PSP_RECOMP_DIR}/tools/tests/graphics_config_test.c
     ${RT}/graphics_config.c
     ${RT}/graphics_auto.c
+    ${RT}/post_chain.c
     ${RT}/settings_path.c
     ${RT}/platform.c)
   target_include_directories(mga_graphics_config_tests PRIVATE "${RT}")
@@ -726,6 +755,20 @@ if(BUILD_TESTING)
     target_compile_options(mga_graphics_config_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_graphics_config COMMAND mga_graphics_config_tests)
+
+  add_executable(mga_post_chain_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/post_chain_test.c
+    ${RT}/post_chain.c)
+  target_include_directories(mga_post_chain_tests PRIVATE "${RT}")
+  target_compile_definitions(mga_post_chain_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_post_chain_tests PRIVATE ${MGA_FP_FLAGS})
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_post_chain_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_post_chain_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_post_chain COMMAND mga_post_chain_tests)
 
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL
