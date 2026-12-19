@@ -12,7 +12,11 @@ option(MGA_GENERATED_MIN_SIZE
        "Compile generated game code with -Oz (about 40% smaller)" ON)
 if(MGA_GENERATED_MIN_SIZE)
   set(MGA_GENERATED_OPT_MSVC "/O1;/clang:-Oz")
-  set(MGA_GENERATED_OPT_GNU "-Oz")
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set(MGA_GENERATED_OPT_GNU "-Oz")
+  else()
+    set(MGA_GENERATED_OPT_GNU "-Os")
+  endif()
 else()
   set(MGA_GENERATED_OPT_MSVC "/O1")
   set(MGA_GENERATED_OPT_GNU "-O1")
@@ -21,10 +25,17 @@ set(MGA_HARDWARE_DEFAULT ON)
 if(MGA_RUNTIME_ONLY)
   set(MGA_HARDWARE_DEFAULT OFF)
 endif()
+set(MGA_D3D12_DEFAULT OFF)
+if(WIN32)
+  set(MGA_D3D12_DEFAULT ${MGA_HARDWARE_DEFAULT})
+endif()
 option(MGA_ENABLE_D3D12
-       "Build the SDL3/D3D12 renderer" ${MGA_HARDWARE_DEFAULT})
+       "Build the SDL3/D3D12 renderer" ${MGA_D3D12_DEFAULT})
 option(MGA_ENABLE_VULKAN
        "Build the SDL3/Vulkan renderer" ${MGA_HARDWARE_DEFAULT})
+option(MGA_ENABLE_SANITIZERS
+       "Enable ASan/UBSan on runtime code only (not generated C)" OFF)
+unset(MGA_D3D12_DEFAULT)
 unset(MGA_HARDWARE_DEFAULT)
 option(MGA_FETCH_SDL3
        "Download the pinned SDL3 development package when it is not installed"
@@ -35,52 +46,87 @@ if(MGA_RUNTIME_ONLY AND (MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN))
     "MGA_RUNTIME_ONLY requires MGA_ENABLE_D3D12=OFF and "
     "MGA_ENABLE_VULKAN=OFF")
 endif()
+if(MGA_ENABLE_D3D12 AND NOT WIN32)
+  message(FATAL_ERROR "The SDL3/D3D12 renderer requires Windows")
+endif()
+set(MGA_NEED_SDL3 OFF)
 if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
-  if(NOT WIN32)
-    message(FATAL_ERROR "The SDL3 hardware renderers currently require Windows")
-  endif()
+  set(MGA_NEED_SDL3 ON)
+elseif(NOT WIN32 AND NOT MGA_RUNTIME_ONLY)
+  set(MGA_NEED_SDL3 ON)
+endif()
+if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
   if(NOT EXISTS "${PSP_RECOMP_DIR}/src/rt/texture_scaler.cpp" OR
      NOT EXISTS "${PSP_RECOMP_DIR}/third_party/xbrz/xbrz.cpp")
     message(FATAL_ERROR
       "Hardware rendering requires psp-recomp commit 138c2b8 or newer")
   endif()
-  find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
-  if(NOT SDL3_FOUND)
-    if(NOT MGA_FETCH_SDL3)
-      message(FATAL_ERROR
-        "SDL3 was not found. Set SDL3_DIR or enable MGA_FETCH_SDL3.")
-    endif()
-    include(FetchContent)
-    FetchContent_Declare(mga_sdl3
-      URL
-        "https://github.com/libsdl-org/SDL/releases/download/release-3.2.20/SDL3-devel-3.2.20-VC.zip"
-      URL_HASH
-        "SHA256=33968846724F8B68D58AD0B42274E00E845FB4B35C0AC88CEDBE023A755116D4"
-      DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_GetProperties(mga_sdl3)
-    if(NOT mga_sdl3_POPULATED)
-      if(POLICY CMP0169)
-        cmake_policy(PUSH)
-        cmake_policy(SET CMP0169 OLD)
+endif()
+if(MGA_NEED_SDL3)
+  if(WIN32)
+    find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
+    if(NOT SDL3_FOUND)
+      if(NOT MGA_FETCH_SDL3)
+        message(FATAL_ERROR
+          "SDL3 was not found. Set SDL3_DIR or enable MGA_FETCH_SDL3.")
       endif()
-      FetchContent_Populate(mga_sdl3)
-      if(POLICY CMP0169)
-        cmake_policy(POP)
+      include(FetchContent)
+      FetchContent_Declare(mga_sdl3
+        URL
+          "https://github.com/libsdl-org/SDL/releases/download/release-3.2.20/SDL3-devel-3.2.20-VC.zip"
+        URL_HASH
+          "SHA256=33968846724F8B68D58AD0B42274E00E845FB4B35C0AC88CEDBE023A755116D4"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+      FetchContent_GetProperties(mga_sdl3)
+      if(NOT mga_sdl3_POPULATED)
+        if(POLICY CMP0169)
+          cmake_policy(PUSH)
+          cmake_policy(SET CMP0169 OLD)
+        endif()
+        FetchContent_Populate(mga_sdl3)
+        if(POLICY CMP0169)
+          cmake_policy(POP)
+        endif()
       endif()
+      find_path(MGA_SDL3_CONFIG_DIR SDL3Config.cmake
+        PATHS
+          "${mga_sdl3_SOURCE_DIR}/cmake"
+          "${mga_sdl3_SOURCE_DIR}/SDL3-3.2.20/cmake"
+        NO_DEFAULT_PATH)
+      if(NOT MGA_SDL3_CONFIG_DIR)
+        message(FATAL_ERROR
+          "The pinned SDL3 package did not contain SDL3Config.cmake")
+      endif()
+      set(SDL3_DIR "${MGA_SDL3_CONFIG_DIR}" CACHE PATH
+          "Directory containing SDL3Config.cmake" FORCE)
+      find_package(SDL3 CONFIG REQUIRED COMPONENTS SDL3-shared)
     endif()
-    find_path(MGA_SDL3_CONFIG_DIR SDL3Config.cmake
-      PATHS
-        "${mga_sdl3_SOURCE_DIR}/cmake"
-        "${mga_sdl3_SOURCE_DIR}/SDL3-3.2.20/cmake"
-      NO_DEFAULT_PATH)
-    if(NOT MGA_SDL3_CONFIG_DIR)
-      message(FATAL_ERROR
-        "The pinned SDL3 package did not contain SDL3Config.cmake")
+  else()
+    find_package(SDL3 CONFIG QUIET)
+    if(NOT SDL3_FOUND)
+      if(NOT MGA_FETCH_SDL3)
+        message(FATAL_ERROR
+          "SDL3 was not found. Install libsdl3-dev, set SDL3_DIR, or enable MGA_FETCH_SDL3.")
+      endif()
+      include(FetchContent)
+      set(SDL_SHARED ON CACHE BOOL "" FORCE)
+      set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+      set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+      set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+      set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+      set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
+      FetchContent_Declare(mga_sdl3
+        URL
+          "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz"
+        URL_HASH
+          "SHA256=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+      FetchContent_MakeAvailable(mga_sdl3)
     endif()
-    set(SDL3_DIR "${MGA_SDL3_CONFIG_DIR}" CACHE PATH
-        "Directory containing SDL3Config.cmake" FORCE)
-    find_package(SDL3 CONFIG REQUIRED COMPONENTS SDL3-shared)
   endif()
+endif()
+if(NOT WIN32)
+  find_package(Threads REQUIRED)
 endif()
 if(MGA_ENABLE_VULKAN)
   if(WIN32 AND NOT DEFINED Vulkan_ROOT AND "$ENV{VULKAN_SDK}" STREQUAL "")
@@ -108,8 +154,15 @@ if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
   set(CMAKE_AR "${MGA_LLVM_LIB}")
   set(MGA_FP_FLAGS /fp:precise /clang:-ffp-contract=off
                    /clang:-fno-strict-aliasing)
+  set(MGA_GEN_FLAGS ${MGA_FP_FLAGS})
 else()
   set(MGA_FP_FLAGS -ffp-contract=off -fno-strict-aliasing)
+  set(MGA_GEN_FLAGS -ffp-contract=off -fno-strict-aliasing -fwrapv)
+endif()
+if(MGA_ENABLE_SANITIZERS AND NOT CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+  set(MGA_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+else()
+  set(MGA_SANITIZER_FLAGS)
 endif()
 
 if(NOT MGA_RUNTIME_ONLY)
@@ -130,11 +183,11 @@ if(NOT MGA_RUNTIME_ONLY)
   target_compile_definitions(mga_game PRIVATE
     "SR_ENABLE_INSTRUCTION_TRACE=$<BOOL:${MGA_ENABLE_INSTRUCTION_TRACE}>")
   if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
-    target_compile_options(mga_game PRIVATE /W3 ${MGA_FP_FLAGS}
+    target_compile_options(mga_game PRIVATE /W3 ${MGA_GEN_FLAGS}
       "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_MSVC}>")
   else()
     target_compile_options(mga_game PRIVATE -Wall -Wno-unused-label
-      ${MGA_FP_FLAGS} "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_GNU}>")
+      ${MGA_GEN_FLAGS} "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_GNU}>")
   endif()
 
   function(mga_add_native_module target module_id prefix)
@@ -155,11 +208,11 @@ if(NOT MGA_RUNTIME_ONLY)
     target_compile_definitions(${target} PRIVATE
       "SR_ENABLE_INSTRUCTION_TRACE=$<BOOL:${MGA_ENABLE_INSTRUCTION_TRACE}>")
     if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
-      target_compile_options(${target} PRIVATE /W3 ${MGA_FP_FLAGS}
+      target_compile_options(${target} PRIVATE /W3 ${MGA_GEN_FLAGS}
         "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_MSVC}>")
     else()
       target_compile_options(${target} PRIVATE -Wall -Wno-unused-label
-        ${MGA_FP_FLAGS} "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_GNU}>")
+        ${MGA_GEN_FLAGS} "$<$<CONFIG:Release>:${MGA_GENERATED_OPT_GNU}>")
     endif()
   endfunction()
 
@@ -342,25 +395,41 @@ set(MGA_RUNTIME_SRCS
   ${RT}/iso.c
   ${RT}/mpeg.c
   ${RT}/pgf.c
-  ${RT}/gui.c
   ${RT}/settings_path.c
   ${RT}/log_file.c
   ${RT}/graphics_config.c
   ${RT}/graphics_auto.c
-  ${RT}/graphics_settings.c
   ${RT}/input_config.c
   ${RT}/input_script.c
-  ${RT}/input_settings.c
   ${RT}/kzl_twinstick.c
   ${RT}/startup_check.c
   ${RT}/audio_mixer.c
-  ${RT}/audio_xaudio2.cpp
   ${RT}/sas_reverb.c
-  ${RT}/h264_mf.c
-  ${RT}/h264_psmf.c
   ${RT}/savedata.c
-  ${RT}/osk_win.c
   ${RT}/ge.c)
+if(WIN32)
+  list(APPEND MGA_RUNTIME_SRCS
+    ${RT}/gui.c
+    ${RT}/graphics_settings.c
+    ${RT}/input_settings.c
+    ${RT}/audio_xaudio2.cpp
+    ${RT}/h264_mf.c
+    ${RT}/h264_psmf.c
+    ${RT}/osk_win.c)
+else()
+  list(APPEND MGA_RUNTIME_SRCS
+    ${RT}/settings_portable.c
+    ${RT}/h264_stub.c
+    ${RT}/osk_posix.c)
+  if(MGA_ENABLE_VULKAN)
+    list(APPEND MGA_RUNTIME_SRCS ${RT}/gui_sdl.c)
+  else()
+    list(APPEND MGA_RUNTIME_SRCS ${RT}/gui_stub.c)
+  endif()
+  if(MGA_NEED_SDL3)
+    list(APPEND MGA_RUNTIME_SRCS ${RT}/audio_sdl.c)
+  endif()
+endif()
 if(MGA_ENABLE_D3D12)
   list(APPEND MGA_RUNTIME_SRCS
     ${RT}/gpu_d3d12/device.cpp
@@ -399,8 +468,17 @@ if(MGA_RUNTIME_ONLY)
     _CRT_SECURE_NO_WARNINGS
     SR_GAME_TITLE="Metal Gear Acid"
     SR_ENABLE_KZL_TWIN_STICK=0)
+  if(NOT WIN32)
+    target_compile_definitions(mga_runtime_compile PRIVATE
+      SR_APPLICATION_DATA_NAME="mga-remaster")
+  endif()
   target_compile_features(mga_runtime_compile PRIVATE cxx_std_17)
-  target_compile_options(mga_runtime_compile PRIVATE ${MGA_FP_FLAGS})
+  target_compile_options(mga_runtime_compile PRIVATE
+    ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+  if(MGA_ENABLE_VULKAN)
+    target_compile_definitions(mga_runtime_compile PRIVATE
+      SR_SDL3VK SR_SDL3VK_SMAA)
+  endif()
   if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
     target_compile_options(mga_runtime_compile PRIVATE
       /clang:-Wno-macro-redefined)
@@ -414,7 +492,11 @@ add_executable(mga_driver
   ${MGA_RUNTIME_SRCS})
 target_include_directories(mga_driver PRIVATE "${RT}")
 target_compile_features(mga_driver PRIVATE cxx_std_17)
-target_compile_options(mga_driver PRIVATE ${MGA_FP_FLAGS})
+target_compile_options(mga_driver PRIVATE
+  ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+if(MGA_SANITIZER_FLAGS)
+  target_link_options(mga_driver PRIVATE ${MGA_SANITIZER_FLAGS})
+endif()
 target_compile_definitions(mga_driver PRIVATE
   _CRT_SECURE_NO_WARNINGS
   SR_GAME_TITLE="Metal Gear Acid"
@@ -429,6 +511,10 @@ target_compile_definitions(mga_driver PRIVATE
   SR_MODULE_POLICY_INIT=sr_mga_register_module_policy
   SR_INITIAL_GE_LIST_ID=0
   SR_ENABLE_KZL_TWIN_STICK=0)
+if(NOT WIN32)
+  target_compile_definitions(mga_driver PRIVATE
+    SR_APPLICATION_DATA_NAME="mga-remaster")
+endif()
 if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
   target_compile_options(mga_driver PRIVATE /clang:-Wno-macro-redefined)
 endif()
@@ -461,17 +547,28 @@ target_link_libraries(mga_driver PRIVATE
   mga_stage_st05_demo_hi
   mga_stage_st09f1_demo_hi
   mga_stage_st09f6_demo_hi
-  mga_at3 mga_savedata_crypto
-  mfplat mfuuid gdi32 user32 dinput8 dxguid ole32 winmm xaudio2 bcrypt)
+  mga_at3 mga_savedata_crypto)
+if(WIN32)
+  target_link_libraries(mga_driver PRIVATE
+    mfplat mfuuid gdi32 user32 dinput8 dxguid ole32 winmm xaudio2 bcrypt)
+else()
+  target_link_libraries(mga_driver PRIVATE
+    Threads::Threads m ${CMAKE_DL_LIBS})
+  set_target_properties(mga_driver PROPERTIES
+    BUILD_RPATH "\$ORIGIN"
+    INSTALL_RPATH "\$ORIGIN")
+endif()
 if(MGA_ENABLE_D3D12)
   target_compile_definitions(mga_driver PRIVATE SR_D3D12)
   target_link_libraries(mga_driver PRIVATE SDL3::SDL3 d3d12 dxgi)
 endif()
 if(MGA_ENABLE_VULKAN)
-  target_compile_definitions(mga_driver PRIVATE SR_SDL3VK)
+  target_compile_definitions(mga_driver PRIVATE SR_SDL3VK SR_SDL3VK_SMAA)
   target_link_libraries(mga_driver PRIVATE SDL3::SDL3 Vulkan::Vulkan)
+elseif(MGA_NEED_SDL3)
+  target_link_libraries(mga_driver PRIVATE SDL3::SDL3)
 endif()
-if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
+if(MGA_NEED_SDL3 AND TARGET SDL3::SDL3-shared)
   add_custom_command(TARGET mga_driver POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             $<TARGET_FILE:SDL3::SDL3-shared>
@@ -553,6 +650,9 @@ if(BUILD_TESTING)
     _CRT_SECURE_NO_WARNINGS
     SR_ENABLE_KZL_TWIN_STICK=1)
   target_compile_options(mga_input_config_tests PRIVATE ${MGA_FP_FLAGS})
+  if(NOT WIN32)
+    target_link_libraries(mga_input_config_tests PRIVATE m)
+  endif()
   if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
     target_compile_options(mga_input_config_tests PRIVATE /W3)
   else()
@@ -606,6 +706,9 @@ if(BUILD_TESTING)
     _CRT_SECURE_NO_WARNINGS)
   target_compile_features(mga_interp_tests PRIVATE cxx_std_17)
   target_compile_options(mga_interp_tests PRIVATE ${MGA_FP_FLAGS})
+  if(NOT WIN32)
+    target_link_libraries(mga_interp_tests PRIVATE m Threads::Threads)
+  endif()
   if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
     target_compile_options(mga_interp_tests PRIVATE
       /W3 /clang:-Wno-macro-redefined)
@@ -613,6 +716,15 @@ if(BUILD_TESTING)
     target_compile_options(mga_interp_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_interpreter_fallback COMMAND mga_interp_tests)
+
+  if(NOT WIN32)
+    add_executable(mga_fiber_tests EXCLUDE_FROM_ALL
+      ${PSP_RECOMP_DIR}/tools/tests/fiber_test.c
+      ${RT}/platform.c)
+    target_include_directories(mga_fiber_tests PRIVATE "${RT}")
+    target_compile_options(mga_fiber_tests PRIVATE ${MGA_FP_FLAGS} -Wall -Wextra)
+    add_test(NAME mga_fiber COMMAND mga_fiber_tests)
+  endif()
 
   if(MGA_ENABLE_D3D12)
     add_executable(mga_d3d12_vertex_tests EXCLUDE_FROM_ALL
