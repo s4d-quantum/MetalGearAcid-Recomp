@@ -39,6 +39,10 @@ SDL3_URL = (
 SDL3_SHA256 = (
     "1ec3009655ee37b1f73e52b3b120acc5afd8abaf9532f3303b1bf1dfe91b5969"
 )
+LINUX_APT_LINE = (
+    "sudo apt install -y cmake ninja-build clang gcc g++ lld "
+    "glslang-tools libvulkan-dev vulkan-tools"
+)
 VS_BOOTSTRAPPER_URL = "https://aka.ms/vs/17/release/vs_BuildTools.exe"
 VS_COMPONENTS = (
     "Microsoft.VisualStudio.Workload.VCTools",
@@ -246,6 +250,20 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             "run unattended for a launcher: never prompt, and print "
             "'progress <0-1> <text>' lines"
         ),
+    )
+    parser.add_argument(
+        "--linux",
+        action="store_true",
+        help=(
+            "use the native Linux toolchain (cmake, ninja, clang/gcc, Vulkan; "
+            "no winget/Visual Studio)"
+        ),
+    )
+    parser.add_argument(
+        "--compiler",
+        choices=("clang", "gcc"),
+        default="clang",
+        help="compiler preset to use with --linux (default: clang)",
     )
     args = parser.parse_args(argv)
     if args.software_only:
@@ -732,6 +750,101 @@ def validate_renderer_environment(
     )
 
 
+def ensure_linux_build_tools(
+    root: Path,
+    env: Mapping[str, str],
+    runner: CommandRunner,
+    renderer: str,
+    compiler: str,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Verify native Linux build prerequisites and report apt install hint."""
+    path_env = env.get("PATH")
+    missing: list[str] = []
+    tools: dict[str, str] = {}
+
+    def need(name: str, label: str | None = None) -> str | None:
+        found = shutil.which(name, path=path_env)
+        if not found:
+            missing.append(label or name)
+        return found
+
+    cmake = need("cmake")
+    if cmake:
+        cmake_version = parse_cmake_version(
+            runner.capture([cmake, "--version"], cwd=root, env=env)
+        )
+        if cmake_version < MINIMUM_CMAKE:
+            found = ".".join(str(part) for part in cmake_version)
+            required = ".".join(str(part) for part in MINIMUM_CMAKE)
+            raise ToolchainMissing(
+                f"CMake {found} is too old; CMake {required} or newer is required"
+            )
+        tools["cmake"] = cmake
+    ninja = need("ninja")
+    if ninja:
+        tools["ninja"] = ninja
+    if compiler == "gcc":
+        cc = need("gcc")
+        cxx = need("g++")
+    else:
+        cc = need("clang")
+        cxx = need("clang++")
+    if cc:
+        tools["cc"] = cc
+    if cxx:
+        tools["cxx"] = cxx
+    glslang = need("glslangValidator", "glslang-tools (glslangValidator)")
+    if glslang:
+        tools["glslangValidator"] = glslang
+
+    if renderer == "vulkan":
+        vulkan_candidates = [Path("/usr/include/vulkan/vulkan.h")]
+        sdk = env.get("VULKAN_SDK")
+        if sdk:
+            vulkan_candidates.insert(0, Path(sdk) / "include" / "vulkan" / "vulkan.h")
+        if not any(candidate.is_file() for candidate in vulkan_candidates):
+            missing.append("libvulkan-dev (vulkan/vulkan.h)")
+    elif renderer in {"d3d12", "combined"}:
+        raise InstallError(
+            f"Renderer '{renderer}' requires Windows. On Linux, pass "
+            "--renderer vulkan or --renderer software."
+        )
+
+    if missing:
+        raise ToolchainMissing(
+            "Missing Linux build tools: "
+            + ", ".join(missing)
+            + "\nInstall them with:\n  "
+            + LINUX_APT_LINE
+        )
+    return dict(env), tools
+
+
+def linux_cmake_commands(
+    renderer: str,
+    compiler: str,
+    cmake: str,
+    sdl3_dir: Path | None,
+) -> tuple[list[str], list[str], Path]:
+    preset = f"linux-{compiler}-release"
+    configure = [cmake, "--preset", preset]
+    if renderer == "software":
+        configure.extend(["-DMGA_ENABLE_VULKAN=OFF", "-DMGA_ENABLE_D3D12=OFF"])
+    if sdl3_dir is not None:
+        configure.append(f"-DSDL3_DIR={sdl3_dir}")
+    build = [
+        cmake,
+        "--build",
+        "--preset",
+        preset,
+        "--target",
+        "mga_driver",
+        "--parallel",
+    ]
+    executable = Path("build") / preset / "mga"
+    return configure, build, executable
+
+
 def cmake_commands(
     renderer: str,
     cmake: str,
@@ -1123,6 +1236,8 @@ def execute_install(
     base_env = dict(os.environ if env is None else env)
     unattended = getattr(args, "prepare", False)
     force = getattr(args, "force", False)
+    linux = getattr(args, "linux", False)
+    compiler = getattr(args, "compiler", "clang")
     report = progress_reporter(unattended)
     runtime = load_runtime_config(root)
     if unattended and args.iso is None:
@@ -1134,7 +1249,8 @@ def execute_install(
         git = find_command(
             "git",
             base_env,
-            "Install Git for Windows and add it to PATH.",
+            "Install Git for Windows and add it to PATH."
+            if not linux else "Install git (sudo apt install -y git).",
         )
 
     build_env = None
@@ -1142,27 +1258,33 @@ def execute_install(
     sdl3_dir = None
     if not args.no_build:
         report(0, "Checking the build tools")
-        build_env, tools = ensure_build_tools(
-            root,
-            base_env,
-            runner,
-            args.vcvars,
-            allowed=getattr(args, "install_build_tools", False),
-            unattended=unattended,
-            input_fn=input_fn,
-        )
-        if (
-            renderer != "software"
-            and args.sdl3_dir is None
-            and not build_env.get("SDL3_DIR")
-            and not build_env.get("CMAKE_PREFIX_PATH")
-            and may_download_sdl3
-        ):
-            report(0.02, "Downloading SDL3")
-            sdl3_dir = ensure_sdl3(root)
-        else:
+        if linux:
+            build_env, tools = ensure_linux_build_tools(
+                root, base_env, runner, renderer, compiler
+            )
             sdl3_dir = resolve_sdl3_dir(renderer, args.sdl3_dir, build_env)
-        validate_renderer_environment(renderer, build_env)
+        else:
+            build_env, tools = ensure_build_tools(
+                root,
+                base_env,
+                runner,
+                args.vcvars,
+                allowed=getattr(args, "install_build_tools", False),
+                unattended=unattended,
+                input_fn=input_fn,
+            )
+            if (
+                renderer != "software"
+                and args.sdl3_dir is None
+                and not build_env.get("SDL3_DIR")
+                and not build_env.get("CMAKE_PREFIX_PATH")
+                and may_download_sdl3
+            ):
+                report(0.02, "Downloading SDL3")
+                sdl3_dir = ensure_sdl3(root)
+            else:
+                sdl3_dir = resolve_sdl3_dir(renderer, args.sdl3_dir, build_env)
+            validate_renderer_environment(renderer, build_env)
 
     print("\nMetal Gear Acid setup")
     print(f"  Disc:     {source}")
@@ -1173,7 +1295,10 @@ def execute_install(
     total_steps = 4 if not args.no_build else 3
     print(f"\n[1/{total_steps}] Preparing the runtime fork")
     report(0.05, "Preparing the runtime")
-    ensure_runtime(root, runtime, git, runner, base_env)
+    if not linux:
+        ensure_runtime(root, runtime, git, runner, base_env)
+    else:
+        print("Using the local external/psp-recomp checkout.")
 
     print(f"\n[2/{total_steps}] Verifying and extracting the disc")
     report(0.1, "Verifying your disc image")
@@ -1217,19 +1342,27 @@ def execute_install(
     print(f"\n[4/{total_steps}] Configuring and building {renderer}")
     assert build_env is not None
     assert tools is not None
-    executable = root / Path(RENDERERS[renderer]["executable"])
-    builds = stamp.setdefault("builds", {})
-    fingerprint = build_fingerprint(root, generated, renderer, sdl3_dir)
-    if builds.get(renderer) == fingerprint and executable.is_file():
-        print(f"The {renderer} build is current; skipping it. Pass --force "
-              "to rebuild.")
+    if linux:
+        configure, build, rel_executable = linux_cmake_commands(
+            renderer, compiler, tools["cmake"], sdl3_dir
+        )
+        executable = root / rel_executable
+        build_key = f"linux-{compiler}-{renderer}"
     else:
-        builds.pop(renderer, None)
         configure, build = cmake_commands(
             renderer,
             tools["cmake"],
             sdl3_dir,
         )
+        executable = root / Path(RENDERERS[renderer]["executable"])
+        build_key = renderer
+    builds = stamp.setdefault("builds", {})
+    fingerprint = build_fingerprint(root, generated, build_key, sdl3_dir)
+    if builds.get(build_key) == fingerprint and executable.is_file():
+        print(f"The {build_key} build is current; skipping it. Pass --force "
+              "to rebuild.")
+    else:
+        builds.pop(build_key, None)
         report(0.4, "Configuring the build")
         runner.run(configure, cwd=root, env=build_env)
         report(0.45, "Compiling the game (this can take a while)")
@@ -1238,14 +1371,17 @@ def execute_install(
             raise InstallError(
                 f"The build completed without creating {executable}"
             )
-        builds[renderer] = fingerprint
+        builds[build_key] = fingerprint
     stamp["renderer"] = renderer
     save_stamp(root, stamp)
 
     report(1, "Ready to play")
     print("\nSetup completed successfully.")
     print(f"Built executable: {executable}")
-    print(f'Launch with: "{root / "Launch Metal Gear Acid.bat"}"')
+    if linux:
+        print(f'Launch with: "{executable}" --game "{iso}"')
+    else:
+        print(f'Launch with: "{root / "Launch Metal Gear Acid.bat"}"')
     return 0
 
 
