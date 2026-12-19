@@ -1,0 +1,62 @@
+# Hor+ widescreen projection patch & per-stage allowlist for Metal Gear Acid (ULUS-10006 v1.00).
+# See docs/re/render_projection.md for camera struct, projection math, and culling RE facts.
+
+[patch]
+projection_hook = "0x0888c3d0"
+cull_telemetry_hook = "0x0887e0b4"
+camera_update = "0x0887c670"
+camera_slots = "0x089e17b0"
+stage_dir = "0x08945cc0"
+formula = "sx = (480 / 272) / target_ar"
+
+[policy]
+default_mode = "native"
+
+[stages]
+# 3D gameplay / cutscene stages (Hor+ allowed)
+a01 = "allow"
+a02 = "allow"
+a03 = "allow"
+ending = "allow"
+epilogue = "allow"
+prologue = "allow"
+st00 = "allow"
+st01 = "allow"
+st02a = "allow"
+st02b = "allow"
+st03f1 = "allow"
+st03f2 = "allow"
+st04 = "allow"
+st05_demo = "allow"
+st05b = "allow"
+st05f1 = "allow"
+st05f2 = "allow"
+st06 = "allow"
+st07f1 = "allow"
+st07fb1 = "allow"
+st08 = "allow"
+st09f1 = "allow"
+st09f1_demo = "allow"
+st09f2 = "allow"
+st09f3 = "allow"
+st09f4 = "allow"
+st09f5 = "allow"
+st09f6 = "allow"
+st09f6_demo = "allow"
+st10 = "allow"
+st11f1 = "allow"
+st11f2 = "allow"
+st11f3 = "allow"
+st11f4 = "allow"
+st11f5 = "allow"
+st11f6 = "allow"
+
+# 2D menus, briefing, and utility overlays (keep native 480:272)
+init = "native"
+title = "native"
+intermission = "native"
+pic_story_st00 = "native"
+com = "native"
+lobby = "native"
+lastsave = "native"
+suspsave = "native"

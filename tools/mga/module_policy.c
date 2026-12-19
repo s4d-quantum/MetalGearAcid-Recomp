@@ -1,6 +1,9 @@
 #include "recomp.h"
 #include "checkpoint.h"
+#include "graphics_config.h"
+#include "widescreen.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -834,4 +837,98 @@ void sr_mga_stage_warp_hook(CpuState *s) {
     s_applied = 1;
     sr_warp_mark_applied();
     fprintf(stderr, "warp: redirected stage '%s' -> '%s'\n", current, target);
+}
+
+#define MGA_STAGE_DIR_ADDR 0x08945cc0u
+#define MGA_CAMERA_SLOTS_ADDR 0x089e17b0u
+
+static void read_current_stage(char *out, size_t out_size) {
+    char stage_dir[64];
+    size_t i = 0;
+    while (i + 1 < sizeof(stage_dir) && sr_inrange(MGA_STAGE_DIR_ADDR + (uint32_t)i)) {
+        uint8_t ch = sr_r8(MGA_STAGE_DIR_ADDR + (uint32_t)i);
+        if (!ch) break;
+        stage_dir[i++] = (char)ch;
+    }
+    stage_dir[i] = '\0';
+    sr_widescreen_extract_stage_name(stage_dir, out, out_size);
+}
+
+/* Hor+ widescreen projection hook installed at mgp_main:mga_mat4_perspective (0x0888c3d0).
+ * Only scales $f13 (sx) for full-screen 480x272 cameras; $f14 (sy) is untouched so vertical
+ * FOV stays constant. Because mga_camera_update_matrices (0x0887c670) immediately computes
+ * view_proj1 = proj1 * view, both GE rendering and all CPU clip-space cullers widen together. */
+void sr_mga_projection_hook(CpuState *s) {
+    int requested = sr_graphics_effective_aspect();
+    if (requested == SR_GRAPHICS_ASPECT_NATIVE && !sr_widescreen_telemetry_active()) {
+        return;
+    }
+
+    char stage[64];
+    read_current_stage(stage, sizeof(stage));
+
+    int is_fullscreen_cam = 0;
+    uint32_t cam = 0;
+    if (s->r[31] == 0x0887c720u) {
+        cam = s->r[4] - 0x080u;
+    } else if (s->r[31] == 0x0887c770u) {
+        cam = s->r[4] - 0x180u;
+    }
+    if (cam && sr_inrange(cam + 0x2b4u)) {
+        uint32_t vp_w = MEM_R32(cam + 0x2b0u);
+        uint32_t vp_h = MEM_R32(cam + 0x2b4u);
+        if (vp_w == 480u && vp_h == 272u) {
+            is_fullscreen_cam = 1;
+        }
+    } else if (fabsf(s->f[14] - SR_WS_NATIVE_ASPECT) < 1e-4f) {
+        is_fullscreen_cam = 1;
+    }
+
+    if (!is_fullscreen_cam) {
+        return;
+    }
+
+    float sx = 1.0f;
+    float target_ar = SR_WS_NATIVE_ASPECT;
+    int active = sr_widescreen_compute_proj_sx(requested, stage, &sx, &target_ar);
+    if (active) {
+        s->f[13] *= sx;
+    }
+
+    sr_widescreen_note_proj(
+        requested, stage, active, sx, target_ar,
+        s->f[12] * s->f[13], s->f[12] * s->f[14]);
+}
+
+/* Telemetry hook installed at mgp_main:mga_cull_aabb (0x0887e0b4).
+ * Verifies cam0.proj1[5] / cam0.proj1[0] stays matched to target_aspect when Hor+ is active. */
+void sr_mga_cull_hook(CpuState *s) {
+    (void)s;
+    if (!sr_widescreen_telemetry_active()) {
+        return;
+    }
+
+    int mismatched = 0;
+    SrWidescreenStats ws;
+    sr_widescreen_get_stats(&ws);
+    if (ws.hor_plus_active && ws.proj_patched_calls > 0 &&
+        sr_inrange(MGA_CAMERA_SLOTS_ADDR + 0x2b4u)) {
+        uint32_t vp_w = MEM_R32(MGA_CAMERA_SLOTS_ADDR + 0x2b0u);
+        uint32_t vp_h = MEM_R32(MGA_CAMERA_SLOTS_ADDR + 0x2b4u);
+        if (vp_w == 480u && vp_h == 272u) {
+            uint32_t m00_bits = MEM_R32(MGA_CAMERA_SLOTS_ADDR + 0x080u);
+            uint32_t m11_bits = MEM_R32(MGA_CAMERA_SLOTS_ADDR + 0x094u);
+            float m00 = 0.0f;
+            float m11 = 0.0f;
+            memcpy(&m00, &m00_bits, sizeof(m00));
+            memcpy(&m11, &m11_bits, sizeof(m11));
+            if (fabsf(m00) > 1e-5f) {
+                float ratio = m11 / m00;
+                if (fabsf(ratio - ws.target_aspect) > 0.02f) {
+                    mismatched = 1;
+                }
+            }
+        }
+    }
+    sr_widescreen_note_cull(mismatched);
 }

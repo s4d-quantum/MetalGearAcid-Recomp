@@ -1,0 +1,20 @@
+# psp-recomp pad script v3
+# st00 Hor+ camera pan route (use with --warp st00).
+# Advance through briefing prompts into interactive 3D st00 gameplay.
+300 300 f3f9 8 8
+600 600 f3f9 8 8
+900 900 f3f9 8 8
+1200 1200 f3f9 8 8
+1500 1500 f3f9 8 8
+1800 1800 f3f9 8 8
+2100 2100 f3f9 8 8
+2400 2400 f3f9 8 8
+2700 2700 f3f9 8 8
+3000 3000 f3f9 8 8
+# Horizontal pan / camera sweep across extended edges.
+3600 4200 0080 120 0
+4300 4900 0020 120 0
+5000 5600 0080 120 0
+5700 6300 0020 120 0
+6400 6600 0100 4 4
+6700 6900 0200 4 4

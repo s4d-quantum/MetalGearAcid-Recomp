@@ -3,3 +3,11 @@
 [[instruction_hook]]
 at = 0x08875e68
 handler = "sr_mga_stage_warp_hook"
+
+[[instruction_hook]]
+at = 0x0888c3d0
+handler = "sr_mga_projection_hook"
+
+[[instruction_hook]]
+at = 0x0887e0b4
+handler = "sr_mga_cull_hook"

@@ -422,7 +422,8 @@ set(MGA_RUNTIME_SRCS
   ${RT}/savedata.c
   ${RT}/ge.c
   ${RT}/texrep.c
-  ${RT}/texrep_loader.c)
+  ${RT}/texrep_loader.c
+  ${RT}/widescreen.c)
 if(WIN32)
   list(APPEND MGA_RUNTIME_SRCS
     ${RT}/gui.c
@@ -684,7 +685,12 @@ add_custom_command(TARGET mga_driver POST_BUILD
           "$<TARGET_FILE_DIR:mga_driver>/assets"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           "${PSP_RECOMP_DIR}/font"
-          "$<TARGET_FILE_DIR:mga_driver>/font")
+          "$<TARGET_FILE_DIR:mga_driver>/font"
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          "$<TARGET_FILE_DIR:mga_driver>/config"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/config/widescreen_patches.toml"
+          "$<TARGET_FILE_DIR:mga_driver>/config/widescreen_patches.toml")
 
 if(MGA_ENABLE_VULKAN AND NOT MGA_RUNTIME_ONLY)
   find_program(MGA_GLSLANG_VALIDATOR glslangValidator)
@@ -842,6 +848,24 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME mga_settings_overlay COMMAND mga_settings_overlay_tests)
 
+  add_executable(mga_widescreen_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/widescreen_test.c
+    ${RT}/widescreen.c
+    ${RT}/platform.c)
+  target_include_directories(mga_widescreen_tests PRIVATE "${RT}")
+  target_compile_definitions(mga_widescreen_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_widescreen_tests PRIVATE ${MGA_FP_FLAGS})
+  if(NOT WIN32)
+    target_link_libraries(mga_widescreen_tests PRIVATE m)
+  endif()
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_widescreen_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_widescreen_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_widescreen COMMAND mga_widescreen_tests)
+
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL
       ${PSP_RECOMP_DIR}/tools/tests/texture_scaler_test.cpp
@@ -857,6 +881,7 @@ if(BUILD_TESTING)
     ${PSP_RECOMP_DIR}/tools/tests/interp_fallback_test.cpp
     ${RT}/recomp.c
     ${RT}/checkpoint.c
+    ${RT}/widescreen.c
     ${SAVEDATA_CRYPTO}/SHA1.c
     ${RT}/dispatch_table.c
     ${RT}/fpu_mode.c
