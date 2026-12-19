@@ -219,6 +219,10 @@ if(NOT MGA_RUNTIME_ONLY)
   mga_add_native_module(mga_kjfs kjfs mga_kjfs)
   mga_add_native_module(mga_zlib zlib mga_zlib)
   mga_add_native_module(mga_sound sound mga_sound)
+  mga_add_native_module(mga_kjnet_com kjnet_com mga_kjnet_com)
+  mga_add_native_module(mga_kjnet_com_hi kjnet_com_hi mga_kjnet_com_hi)
+  mga_add_native_module(mga_kjnet_lobby kjnet_lobby mga_kjnet_lobby)
+  mga_add_native_module(mga_kjnet_lobby_hi kjnet_lobby_hi mga_kjnet_lobby_hi)
   mga_add_native_module(
     mga_stage_init stage_init mga_stage_init)
   mga_add_native_module(
@@ -372,6 +376,7 @@ endif()
 
 set(MGA_RUNTIME_SRCS
   ${RT}/recomp.c
+  ${RT}/checkpoint.c
   ${RT}/dispatch_table.c
   ${RT}/fpu_mode.c
   ${RT}/fps_counter.c
@@ -500,6 +505,9 @@ endif()
 target_compile_definitions(mga_driver PRIVATE
   _CRT_SECURE_NO_WARNINGS
   SR_GAME_TITLE="Metal Gear Acid"
+  SR_CONFIG_BOOT_IMAGE="mga_image.bin"
+  SR_CONFIG_BOOT_BASE=0x08804000u
+  SR_CONFIG_BOOT_ENTRY=0x0880432cu
   SR_EXPECTED_ISO_SIZE=201392128
   SR_EXPECTED_ISO_SHA1="d29eaba896be28c2575ead246bdaa3a9712929d4"
   SR_BOOT_ARG="disc0:/PSP_GAME/SYSDIR/EBOOT.BIN"
@@ -519,7 +527,9 @@ if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
   target_compile_options(mga_driver PRIVATE /clang:-Wno-macro-redefined)
 endif()
 target_link_libraries(mga_driver PRIVATE
-  mga_game mga_kjfs mga_zlib mga_sound mga_stage_init mga_stage_title
+  mga_game mga_kjfs mga_zlib mga_sound
+  mga_kjnet_com mga_kjnet_com_hi mga_kjnet_lobby mga_kjnet_lobby_hi
+  mga_stage_init mga_stage_title
   mga_stage_prologue mga_stage_st00 mga_stage_st01
   mga_stage_pic_story_st00 mga_stage_intermission
   mga_stage_a01 mga_stage_a02 mga_stage_a03
@@ -576,6 +586,9 @@ if(MGA_NEED_SDL3 AND TARGET SDL3::SDL3-shared)
 endif()
 set_target_properties(mga_driver PROPERTIES OUTPUT_NAME mga)
 add_custom_command(TARGET mga_driver POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${MGA_GEN_DIR}/mga_image.bin"
+          "$<TARGET_FILE_DIR:mga_driver>/mga_image.bin"
   COMMAND ${CMAKE_COMMAND} -E copy_directory
           "${PSP_RECOMP_DIR}/assets"
           "$<TARGET_FILE_DIR:mga_driver>/assets"
@@ -691,6 +704,8 @@ if(BUILD_TESTING)
   add_executable(mga_interp_tests EXCLUDE_FROM_ALL
     ${PSP_RECOMP_DIR}/tools/tests/interp_fallback_test.cpp
     ${RT}/recomp.c
+    ${RT}/checkpoint.c
+    ${SAVEDATA_CRYPTO}/SHA1.c
     ${RT}/dispatch_table.c
     ${RT}/fpu_mode.c
     ${RT}/interp_runtime.cpp

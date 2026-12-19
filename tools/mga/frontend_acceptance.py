@@ -11,6 +11,14 @@ import native_summary
 
 CAPTURE_PRESENTS = (3000, 3120, 3240, 3360)
 
+# Canonical SHA-256 digests from docs/REPRODUCTION.md §11.
+REFERENCE_SHA256 = {
+    3000: "d811daee9c251c848ddd43db2ea8bad0e8d5b5ef4b3f13ba7cee64141b5b98ac",
+    3120: "46e83a04453079dff90e23554390a50486bd2db03ce5582761379d445de33627",
+    3240: "90eb414f7b9e5dc4fcd92acc385b4cf12e1fc073d16ca41fcc12d72c6ec831fe",
+    3360: "c4019d29431524e236da888bc7ac749410292d817a162b1f7dacd226ec6204ff",
+}
+
 
 class AcceptanceError(ValueError):
     pass
@@ -219,11 +227,95 @@ def validate(
     }
 
 
+def validate_checkpoint_reference(
+    candidate_path, reference_path, allowlist=None,
+    config_path=Path("config/mga.toml"),
+):
+    candidate = json.loads(Path(candidate_path).read_text(encoding="utf-8"))
+    reference = json.loads(Path(reference_path).read_text(encoding="utf-8"))
+    require(
+        candidate.get("exit_code", 1) == 0,
+        f"{candidate_path}: exit_code={candidate.get('exit_code')}",
+    )
+    failures = candidate.get("failures", {})
+    require(
+        failures and all(value == 0 for value in failures.values()),
+        f"{candidate_path}: failure markers are {failures}",
+    )
+    by_present = {
+        int(cp["present_index"]): cp
+        for cp in candidate.get("checkpoints", [])
+    }
+    ref_frames = reference.get("frames", {})
+    metric_keys = (
+        "nonblack_pixels",
+        "bright_pixels",
+        "unique_colors",
+        "selector_new",
+        "selector_load",
+    )
+    frame_report = {}
+    for present in CAPTURE_PRESENTS:
+        require(
+            present in by_present,
+            f"{candidate_path}: missing checkpoint for present {present}",
+        )
+        cp = by_present[present]
+        actual_sha256 = (cp.get("framebuffer_sha256") or "").lower()
+        expected_sha256 = REFERENCE_SHA256[present]
+        require(
+            actual_sha256 == expected_sha256,
+            f"present {present}: SHA-256 mismatch "
+            f"(got {actual_sha256}, expected {expected_sha256})",
+        )
+        ref_frame = ref_frames.get(str(present))
+        if ref_frame is not None:
+            for key in metric_keys:
+                require(
+                    cp.get(key) == ref_frame.get(key),
+                    f"present {present}: metric {key} mismatch "
+                    f"(got {cp.get(key)}, expected {ref_frame.get(key)})",
+                )
+        frame_report[str(present)] = {
+            "framebuffer_sha256": actual_sha256,
+            "framebuffer_sha1": cp.get("framebuffer_sha1"),
+            **{key: cp.get(key) for key in metric_keys},
+        }
+    actual_fallbacks = {
+        (item["module"], int(item["target"], 16))
+        for item in candidate.get("fallback_functions", [])
+    }
+    expected_misses = reference.get("native", {}).get("dispatch_misses")
+    if expected_misses is not None:
+        require(
+            len(actual_fallbacks) == expected_misses,
+            f"{candidate_path}: expected {expected_misses} fallback targets, "
+            f"got {len(actual_fallbacks)}",
+        )
+    fallback_check = None
+    if allowlist is not None:
+        fallback_check = fallback_report.validate_allowlist(
+            actual_fallbacks, allowlist, exact=True,
+            config_path=config_path,
+        )
+    return {
+        "schema": "mga-frontend-acceptance-v1",
+        "mode": "checkpoint-reference",
+        "result": "pass",
+        "reference": Path(reference_path).name,
+        "candidate": Path(candidate_path).name,
+        "fallback_targets": len(actual_fallbacks),
+        "fallback_check": fallback_check,
+        "frames": frame_report,
+    }
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--misses", type=Path, required=True)
-    parser.add_argument("--frames-dir", type=Path, required=True)
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--misses", type=Path)
+    parser.add_argument("--frames-dir", type=Path)
     parser.add_argument("--present-limit", type=int, default=4200)
     parser.add_argument("--expected-dispatch-misses", type=int)
     parser.add_argument("--allowlist", type=Path)
@@ -237,17 +329,30 @@ def parse_args(argv):
 def main(argv):
     args = parse_args(argv)
     try:
-        document = validate(
-            args.log,
-            args.misses,
-            args.frames_dir,
-            args.present_limit,
-            args.expected_dispatch_misses,
-            args.allowlist,
-            args.config,
-        )
+        if args.reference is not None:
+            document = validate_checkpoint_reference(
+                args.log,
+                args.reference,
+                allowlist=args.allowlist,
+                config_path=args.config,
+            )
+        else:
+            if args.misses is None or args.frames_dir is None:
+                raise AcceptanceError(
+                    "--misses and --frames-dir are required unless --reference is used"
+                )
+            document = validate(
+                args.log,
+                args.misses,
+                args.frames_dir,
+                args.present_limit,
+                args.expected_dispatch_misses,
+                args.allowlist,
+                args.config,
+            )
     except (
         OSError,
+        json.JSONDecodeError,
         native_summary.SummaryError,
         fallback_report.FallbackError,
         AcceptanceError,

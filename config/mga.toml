@@ -64,6 +64,38 @@ base = 0x09b15000
 sha1 = "32af84c6ebd301864c9d41be2ecc0cebd879e109"
 
 [[native_module]]
+id = "kjnet_com"
+file = "PSP_GAME/USRDIR/modules/kjnet.prx"
+runtime_path = "disc0:/sce_lbn0x990_size0x10564"
+prefix = "mga_kjnet_com"
+base = 0x09b7a400
+sha1 = "b197c8bd5dce220c0b4f73f0e68978f2f8553879"
+
+[[native_module]]
+id = "kjnet_com_hi"
+file = "PSP_GAME/USRDIR/modules/kjnet.prx"
+runtime_path = "disc0:/sce_lbn0x990_size0x10564"
+prefix = "mga_kjnet_com_hi"
+base = 0x09ba2e00
+sha1 = "b197c8bd5dce220c0b4f73f0e68978f2f8553879"
+
+[[native_module]]
+id = "kjnet_lobby"
+file = "PSP_GAME/USRDIR/modules/kjnet.prx"
+runtime_path = "disc0:/sce_lbn0x990_size0x10564"
+prefix = "mga_kjnet_lobby"
+base = 0x09b63d00
+sha1 = "b197c8bd5dce220c0b4f73f0e68978f2f8553879"
+
+[[native_module]]
+id = "kjnet_lobby_hi"
+file = "PSP_GAME/USRDIR/modules/kjnet.prx"
+runtime_path = "disc0:/sce_lbn0x990_size0x10564"
+prefix = "mga_kjnet_lobby_hi"
+base = 0x09b8c700
+sha1 = "b197c8bd5dce220c0b4f73f0e68978f2f8553879"
+
+[[native_module]]
 id = "stage_init"
 file = "PSP_GAME/USRDIR/stage/init/init.prx"
 runtime_path = "disc0:/sce_lbn0x10b80_size0x144a6"

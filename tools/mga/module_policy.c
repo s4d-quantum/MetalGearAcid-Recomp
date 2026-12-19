@@ -1,10 +1,17 @@
 #include "recomp.h"
+#include "checkpoint.h"
 
 #include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 
 extern const SrDispatchTable mga_kjfs_dispatch_table;
 extern const SrDispatchTable mga_zlib_dispatch_table;
 extern const SrDispatchTable mga_sound_dispatch_table;
+extern const SrDispatchTable mga_kjnet_com_dispatch_table;
+extern const SrDispatchTable mga_kjnet_com_hi_dispatch_table;
+extern const SrDispatchTable mga_kjnet_lobby_dispatch_table;
+extern const SrDispatchTable mga_kjnet_lobby_hi_dispatch_table;
 extern const SrDispatchTable mga_stage_init_dispatch_table;
 extern const SrDispatchTable mga_stage_title_dispatch_table;
 extern const SrDispatchTable mga_stage_prologue_dispatch_table;
@@ -88,6 +95,70 @@ static const SrModulePolicyEntry s_mga_modules[] = {
         &mga_sound_dispatch_table,
     },
     {
+        "disc0:/sce_lbn0x990_size0x10564",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b7a400u,
+        &mga_kjnet_com_dispatch_table,
+    },
+    {
+        "disc0:/sce_lbn0x990_size0x10564",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09ba2e00u,
+        &mga_kjnet_com_hi_dispatch_table,
+    },
+    {
+        "disc0:/sce_lbn0x990_size0x10564",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b63d00u,
+        &mga_kjnet_lobby_dispatch_table,
+    },
+    {
+        "disc0:/sce_lbn0x990_size0x10564",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b8c700u,
+        &mga_kjnet_lobby_hi_dispatch_table,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/kjnet.prx",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b7a400u,
+        &mga_kjnet_com_dispatch_table,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/kjnet.prx",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09ba2e00u,
+        &mga_kjnet_com_hi_dispatch_table,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/kjnet.prx",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b63d00u,
+        &mga_kjnet_lobby_dispatch_table,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/kjnet.prx",
+        "KCEJ_NET",
+        "b197c8bd5dce220c0b4f73f0e68978f2f8553879",
+        SR_MODULE_GUEST,
+        0x09b8c700u,
+        &mga_kjnet_lobby_hi_dispatch_table,
+    },
+    {
         "disc0:/PSP_GAME/USRDIR/modules/videocodec.prx",
         "*",
         "65756d91587792f6d5e024f31afdba3eadab3a62",
@@ -131,6 +202,134 @@ static const SrModulePolicyEntry s_mga_modules[] = {
         "disc0:/PSP_GAME/USRDIR/modules/mpeg.prx",
         "sceMpeg_library",
         "33a4fd4f725d3b48417c6745b5edd95a6ca9fda5",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/ifhandle.prx",
+        "*",
+        "b2a63546502f476f0ba0ff1231658b12d3351514",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/pspnet.prx",
+        "sceNet_Library",
+        "4e340254f9da0d4718c6708500c15b07850f3a8a",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/pspnet_adhoc.prx",
+        "sceNetAdhoc_Library",
+        "08ac4c40fdf19a0dc83236c92e156aadceb8499e",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/pspnet_adhocctl.prx",
+        "sceNetAdhocctl_Library",
+        "13f33a8432517eb74758a1907b57ccd52fe353b2",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/pspnet_adhoc_matching.prx",
+        "sceNetAdhocMatching_Library",
+        "6c5f537def095c1c9cce39473fbaa670be1af2dd",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/libfont.prx",
+        "SceFont_Library",
+        "4be76c8d777efbfaf158105e05b81884d5563d72",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0x950_size0x2a50",
+        "*",
+        "b2a63546502f476f0ba0ff1231658b12d3351514",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0x9f0_size0xa8b4",
+        "SceFont_Library",
+        "4be76c8d777efbfaf158105e05b81884d5563d72",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xad0_size0xeb60",
+        "sceNet_Library",
+        "4e340254f9da0d4718c6708500c15b07850f3a8a",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xaf0_size0x9ccc",
+        "sceNetAdhoc_Library",
+        "08ac4c40fdf19a0dc83236c92e156aadceb8499e",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xb10_size0x8e40",
+        "sceNetAdhocctl_Library",
+        "13f33a8432517eb74758a1907b57ccd52fe353b2",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xb50_size0x4c18",
+        "sceNetAdhocMatching_Library",
+        "6c5f537def095c1c9cce39473fbaa670be1af2dd",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/memab.prx",
+        "*",
+        "455aa2f84945201010d1296248b7a354c6718a14",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xa90_size0x3b70",
+        "*",
+        "455aa2f84945201010d1296248b7a354c6718a14",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/PSP_GAME/USRDIR/modules/pspnet_adhoc_auth.prx",
+        "*",
+        "50e1c6fcab99ef429c7028f19bfe559e2020ef54",
+        SR_MODULE_HLE,
+        0,
+        NULL,
+    },
+    {
+        "disc0:/sce_lbn0xb30_size0x2a40",
+        "*",
+        "50e1c6fcab99ef429c7028f19bfe559e2020ef54",
         SR_MODULE_HLE,
         0,
         NULL,
@@ -589,4 +788,50 @@ void sr_mga_register_module_policy(void) {
     sr_module_set_policy(
         s_mga_modules,
         (uint32_t)(sizeof(s_mga_modules) / sizeof(s_mga_modules[0])));
+}
+
+/* Stage-warp hook installed at mgp_main:FUN_08875e68 (0x08875e68).
+ * Redirects $a0 (stage name pointer) to a scratch buffer at 0x08800100 inside
+ * the reserved usersystemlib page (never mutates rodata). */
+#define MGA_WARP_SCRATCH_ADDR 0x08800100u
+
+void sr_mga_stage_warp_hook(CpuState *s) {
+    static int s_applied;
+    const char *target = sr_warp_stage();
+    if (!target || !target[0] || s_applied) return;
+
+    char current[32];
+    uint32_t src = s->r[4];
+    size_t i = 0;
+    while (i + 1 < sizeof(current) && sr_inrange(src + (uint32_t)i)) {
+        uint8_t ch = sr_r8(src + (uint32_t)i);
+        if (!ch) break;
+        current[i++] = (char)ch;
+    }
+    current[i] = '\0';
+
+    if (strcmp(target, "init") != 0 && strcmp(current, "init") == 0) {
+        fprintf(stderr, "warp: letting 'init' run first (resident archives) before '%s'\n", target);
+        return;
+    }
+
+    if (strcmp(current, target) == 0) {
+        s_applied = 1;
+        sr_warp_mark_applied();
+        fprintf(stderr, "warp: target is '%s' (loading naturally)\n", target);
+        return;
+    }
+
+    size_t tlen = strlen(target);
+    if (tlen >= 32) {
+        fprintf(stderr, "warp: stage name '%s' too long\n", target);
+        return;
+    }
+    for (size_t j = 0; j < tlen; j++)
+        MEM_W8(MGA_WARP_SCRATCH_ADDR + (uint32_t)j, (uint8_t)target[j]);
+    MEM_W8(MGA_WARP_SCRATCH_ADDR + (uint32_t)tlen, 0u);
+    s->r[4] = MGA_WARP_SCRATCH_ADDR;
+    s_applied = 1;
+    sr_warp_mark_applied();
+    fprintf(stderr, "warp: redirected stage '%s' -> '%s'\n", current, target);
 }

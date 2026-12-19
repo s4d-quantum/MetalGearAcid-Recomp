@@ -73,14 +73,15 @@ def build_summary(log, misses=None, present_limit=None, padscript=None):
         r"present=(\d+) vblank=(\d+) mask=0x([0-9a-fA-F]+)"
     )
     audio_init_pattern = re.compile(
-        r"audio: (\S+) ([0-9.]+) kHz (mono|stereo), "
-        r"(\d+) x (\d+)-frame buffers \(([0-9.]+) ms\)"
+        r"audio: (XAudio2|SDL) ([0-9.]+) kHz (mono|stereo)"
+        r"(?:, (\d+) x (\d+)-frame buffers \(([0-9.]+) ms\))?"
     )
     audio_shutdown_pattern = re.compile(
-        r"audio: \S+ shutdown played=(\d+) frames \(([0-9.]+) ms\), "
-        r"clock_drift=([-0-9.]+) ms, device_buffers=(\d+)\.\.(\d+), "
+        r"audio: (?:XAudio2|SDL) shutdown played=(\d+) frames"
+        r"(?: \(([0-9.]+) ms\), clock_drift=([-0-9.]+) ms, "
+        r"device_buffers=(\d+)\.\.(\d+))?, "
         r"max_guest_queue=(\d+), dropped=(\d+), resynced=(\d+), "
-        r"silent_blocks=(\d+), underruns=(\d+)"
+        r"silent_blocks=(\d+)(?:, underruns=(\d+))?"
     )
     stages = []
     pad_events = []
@@ -128,9 +129,9 @@ def build_summary(log, misses=None, present_limit=None, padscript=None):
                     "backend": match.group(1),
                     "sample_rate_hz": int(float(match.group(2)) * 1000),
                     "channels": 1 if match.group(3) == "mono" else 2,
-                    "buffer_count": int(match.group(4), 10),
-                    "buffer_frames": int(match.group(5), 10),
-                    "latency_ms": float(match.group(6)),
+                    "buffer_count": int(match.group(4), 10) if match.group(4) else None,
+                    "buffer_frames": int(match.group(5), 10) if match.group(5) else None,
+                    "latency_ms": float(match.group(6)) if match.group(6) else None,
                 }
             match = audio_shutdown_pattern.search(line)
             if match:
@@ -138,15 +139,15 @@ def build_summary(log, misses=None, present_limit=None, padscript=None):
                     audio = {}
                 audio["shutdown"] = {
                     "played_frames": int(match.group(1), 10),
-                    "played_ms": float(match.group(2)),
-                    "clock_drift_ms": float(match.group(3)),
-                    "device_buffers_min": int(match.group(4), 10),
-                    "device_buffers_max": int(match.group(5), 10),
+                    "played_ms": float(match.group(2)) if match.group(2) else None,
+                    "clock_drift_ms": float(match.group(3)) if match.group(3) else None,
+                    "device_buffers_min": int(match.group(4), 10) if match.group(4) else None,
+                    "device_buffers_max": int(match.group(5), 10) if match.group(5) else None,
                     "max_guest_queue": int(match.group(6), 10),
                     "dropped": int(match.group(7), 10),
                     "resynced": int(match.group(8), 10),
                     "silent_blocks": int(match.group(9), 10),
-                    "underruns": int(match.group(10), 10),
+                    "underruns": int(match.group(10), 10) if match.group(10) else 0,
                 }
             unimplemented_hle += "HLE: unimplemented" in line
             host_crashes += "HOST CRASH" in line
