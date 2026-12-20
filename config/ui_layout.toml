@@ -1,0 +1,177 @@
+# UI layout anchor configuration for Metal Gear Acid (ULUS-10006 v1.00).
+# Candidate refinement for P1.3-T3 from measured reference-screen draw samples.
+
+[defaults]
+unknown_layer = "unclassified"
+
+[[region]]
+id = "fullscreen_fx"
+screen_id = "*"
+rect = [0, 0, 480, 272]
+anchor = "CM"
+scale_mode = "stretch"
+layer = "fullscreen_fx"
+match = "fullscreen"
+
+# The boot/init overlay's bottom-right help bar and button prompt. Reports for
+# other warped stages keep these init-screen samples because telemetry is
+# accumulated across the init -> target stage transition.
+[[region]]
+id = "init_help_bar"
+screen_id = "init"
+rect = [150, 225, 375, 272]
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "contains"
+textured = true
+tex_key = "01011b3564bf5756"
+
+[[region]]
+id = "init_help_button"
+screen_id = "init"
+rect = [320, 245, 375, 272]
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "contains"
+textured = true
+tex_key = "fb9130f18a7045f0"
+
+[[region]]
+id = "title_canvas"
+screen_id = "title"
+rect = [0, 0, 480, 272]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "intermission_canvas"
+screen_id = "intermission"
+rect = [0, 0, 480, 272]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "story_canvas"
+screen_id = "pic_story_st00"
+rect = [0, 0, 480, 272]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "save_canvas"
+screen_id = "suspsave,lastsave"
+rect = [0, 0, 480, 272]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_top_left"
+screen_id = "gameplay"
+rect = [0, 0, 160, 90]
+anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_top_right"
+screen_id = "gameplay"
+rect = [320, 0, 480, 90]
+anchor = "RT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_top_center"
+screen_id = "gameplay"
+rect = [160, 0, 320, 70]
+anchor = "CT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_left_mid"
+screen_id = "gameplay"
+rect = [0, 70, 150, 200]
+anchor = "LM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_right_mid"
+screen_id = "gameplay"
+rect = [330, 70, 480, 200]
+anchor = "RM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "gameplay_bottom"
+screen_id = "gameplay"
+rect = [0, 200, 480, 272]
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+# st00 gameplay: centered banner window (textured 512x64 texture) and its dark
+# full-width backdrop/slivers.
+[[region]]
+id = "st00_overlay_banner"
+screen_id = "st00"
+rect = [60, 100, 420, 155]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "contains"
+textured = true
+tex_key = "1ea1d569beea36b4"
+
+[[region]]
+id = "st00_overlay_banner_bg"
+screen_id = "st00"
+rect = [0, 100, 480, 155]
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "contains"
+textured = false
+min_w = 300
+
+# Full-width 2 px separator immediately above the bottom HUD (y 186..188).
+[[region]]
+id = "st00_hud_divider"
+screen_id = "st00"
+rect = [0, 184, 480, 190]
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "contains"
+textured = false
+
+# Central gameplay-viewport 3D/map-marker cluster (inner 96x96 256x256-texture
+# quad, centered 32x16 overlays, right-side 32x16/32x32/32x512 markers and
+# untextured prim-6 strips). Kept out of the UI pass by classifying it as
+# world_overlay so it follows the 3D projection instead of a HUD anchor.
+[[region]]
+id = "st00_center_world_markers"
+screen_id = "st00"
+rect = [185, 70, 315, 175]
+anchor = "CM"
+scale_mode = "world_overlay"
+layer = "world_overlay"
+match = "contains"

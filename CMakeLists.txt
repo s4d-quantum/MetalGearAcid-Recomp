@@ -423,6 +423,7 @@ set(MGA_RUNTIME_SRCS
   ${RT}/ge.c
   ${RT}/texrep.c
   ${RT}/texrep_loader.c
+  ${RT}/ui_layout.c
   ${RT}/widescreen.c)
 if(WIN32)
   list(APPEND MGA_RUNTIME_SRCS
@@ -690,7 +691,10 @@ add_custom_command(TARGET mga_driver POST_BUILD
           "$<TARGET_FILE_DIR:mga_driver>/config"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           "${CMAKE_CURRENT_SOURCE_DIR}/config/widescreen_patches.toml"
-          "$<TARGET_FILE_DIR:mga_driver>/config/widescreen_patches.toml")
+          "$<TARGET_FILE_DIR:mga_driver>/config/widescreen_patches.toml"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+          "${CMAKE_CURRENT_SOURCE_DIR}/config/ui_layout.toml"
+          "$<TARGET_FILE_DIR:mga_driver>/config/ui_layout.toml")
 
 if(MGA_ENABLE_VULKAN AND NOT MGA_RUNTIME_ONLY)
   find_program(MGA_GLSLANG_VALIDATOR glslangValidator)
@@ -866,6 +870,25 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME mga_widescreen COMMAND mga_widescreen_tests)
 
+  add_executable(mga_ui_layout_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/ui_layout_test.c
+    ${RT}/ui_layout.c
+    ${RT}/widescreen.c
+    ${RT}/platform.c)
+  target_include_directories(mga_ui_layout_tests PRIVATE "${RT}")
+  target_compile_definitions(mga_ui_layout_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_ui_layout_tests PRIVATE ${MGA_FP_FLAGS})
+  if(NOT WIN32)
+    target_link_libraries(mga_ui_layout_tests PRIVATE m)
+  endif()
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_ui_layout_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_ui_layout_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_ui_layout COMMAND mga_ui_layout_tests)
+
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL
       ${PSP_RECOMP_DIR}/tools/tests/texture_scaler_test.cpp
@@ -881,6 +904,7 @@ if(BUILD_TESTING)
     ${PSP_RECOMP_DIR}/tools/tests/interp_fallback_test.cpp
     ${RT}/recomp.c
     ${RT}/checkpoint.c
+    ${RT}/ui_layout.c
     ${RT}/widescreen.c
     ${SAVEDATA_CRYPTO}/SHA1.c
     ${RT}/dispatch_table.c

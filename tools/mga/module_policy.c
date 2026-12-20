@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "checkpoint.h"
 #include "graphics_config.h"
+#include "ui_layout.h"
 #include "widescreen.h"
 
 #include <math.h>
@@ -801,7 +802,6 @@ void sr_mga_register_module_policy(void) {
 void sr_mga_stage_warp_hook(CpuState *s) {
     static int s_applied;
     const char *target = sr_warp_stage();
-    if (!target || !target[0] || s_applied) return;
 
     char current[32];
     uint32_t src = s->r[4];
@@ -812,6 +812,13 @@ void sr_mga_stage_warp_hook(CpuState *s) {
         current[i++] = (char)ch;
     }
     current[i] = '\0';
+
+    if (current[0]) {
+        sr_ui_layout_set_stage(current);
+        sr_widescreen_set_stage(current);
+    }
+
+    if (!target || !target[0] || s_applied) return;
 
     if (strcmp(target, "init") != 0 && strcmp(current, "init") == 0) {
         fprintf(stderr, "warp: letting 'init' run first (resident archives) before '%s'\n", target);
@@ -836,6 +843,8 @@ void sr_mga_stage_warp_hook(CpuState *s) {
     s->r[4] = MGA_WARP_SCRATCH_ADDR;
     s_applied = 1;
     sr_warp_mark_applied();
+    sr_ui_layout_set_stage(target);
+    sr_widescreen_set_stage(target);
     fprintf(stderr, "warp: redirected stage '%s' -> '%s'\n", current, target);
 }
 
@@ -866,6 +875,10 @@ void sr_mga_projection_hook(CpuState *s) {
 
     char stage[64];
     read_current_stage(stage, sizeof(stage));
+    if (stage[0]) {
+        sr_ui_layout_set_stage(stage);
+        sr_widescreen_set_stage(stage);
+    }
 
     int is_fullscreen_cam = 0;
     uint32_t cam = 0;
