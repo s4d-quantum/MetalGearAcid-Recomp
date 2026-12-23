@@ -1,0 +1,20 @@
+# psp-recomp pad script v3
+# st00 first turn: accept the movement card, walk the only cell the tutorial allows, confirm.
+# Use with --warp st00 --seed 1. Expected menu states: docs/re/ui_cursor_state.md.
+300 300 f3f9 8 8
+600 600 f3f9 8 8
+900 900 f3f9 8 8
+1200 1200 f3f9 8 8
+1500 1500 f3f9 8 8
+1800 1800 f3f9 8 8
+2100 2100 f3f9 8 8
+2400 2400 f3f9 8 8
+2700 2700 f3f9 8 8
+3000 3000 f3f9 8 8
+3400 3400 0020 6 6
+3450 3450 2000 6 6
+3550 3550 0040 6 6
+3610 3610 0080 6 6
+3670 3670 0080 6 6
+3730 3730 0080 6 6
+3800 3800 2000 6 6
