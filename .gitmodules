@@ -1,4 +1,4 @@
 [submodule "external/psp-recomp"]
 	path = external/psp-recomp
-	url = https://github.com/Tzeentchnet/psp-recomp.git
+	url = https://github.com/s4d-quantum/psp-recomp.git
 	branch = main
