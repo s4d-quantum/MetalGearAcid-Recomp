@@ -415,6 +415,7 @@ set(MGA_RUNTIME_SRCS
   ${RT}/settings_overlay_state.c
   ${RT}/input_config.c
   ${RT}/input_script.c
+  ${RT}/pointer_input.c
   ${RT}/kzl_twinstick.c
   ${RT}/startup_check.c
   ${RT}/audio_mixer.c
@@ -533,6 +534,8 @@ endif()
 add_executable(mga_driver
   ${RT}/driver.c
   tools/mga/module_policy.c
+  tools/mga/mouse_control.c
+  tools/mga/mouse_control_host.c
   ${MGA_RUNTIME_SRCS})
 target_include_directories(mga_driver PRIVATE
   "${RT}" ${MGA_TEXREP_INCLUDES})
@@ -888,6 +891,28 @@ if(BUILD_TESTING)
     target_compile_options(mga_ui_layout_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_ui_layout COMMAND mga_ui_layout_tests)
+
+  add_executable(mga_mouse_control_tests EXCLUDE_FROM_ALL
+    tools/tests/mga_mouse_control_test.c
+    tools/mga/mouse_control.c
+    ${RT}/pointer_input.c)
+  target_include_directories(mga_mouse_control_tests PRIVATE "${RT}" tools/mga)
+  target_compile_definitions(mga_mouse_control_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_mouse_control_tests PRIVATE
+    ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+  if(MGA_SANITIZER_FLAGS)
+    target_link_options(mga_mouse_control_tests PRIVATE ${MGA_SANITIZER_FLAGS})
+  endif()
+  if(NOT WIN32)
+    target_link_libraries(mga_mouse_control_tests PRIVATE m)
+  endif()
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_mouse_control_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_mouse_control_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_mouse_control COMMAND mga_mouse_control_tests)
 
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL

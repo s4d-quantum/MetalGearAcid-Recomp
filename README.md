@@ -227,6 +227,27 @@ button bindings without the Killzone-specific twin-stick controls. The runtime
 uses its conservative one-million-instruction fallback cap; override it only
 for diagnostics with `SR_INTERP_MAX_STEPS`.
 
+### Mouse
+
+The mouse works the game's own card menu; nothing in the rules changes.
+
+| Action | Effect |
+|---|---|
+| Point at a card, a facing or a list row | Selects it |
+| Left click on the selected card, or on USE / MOVE | Plays it |
+| Left click on another card | Selects it |
+| Left click on a highlighted cell | Walks the cursor there; a second click confirms |
+| Left click on your own cell | Clears the path |
+| Left click on a facing or a list row | Selects and confirms it |
+| Left click during dialogue, or in a menu without mouse support | OK (circle) |
+| Right click | Cancel (cross) |
+| Wheel | Previous / next card or target; turns the camera while moving; up / down elsewhere |
+
+Keys and pad buttons keep working and always win over the mouse. Attack targets
+are picked with the wheel or the keys, not by pointing. Set
+`pointer.enabled = false` in `input.ini`, or pass `--mouse-control off`, to get
+the plain `mouse.*` button bindings back.
+
 ### Graphics quality
 
 The combined build offers **Automatic**, **D3D12 hardware**,

@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "checkpoint.h"
 #include "graphics_config.h"
+#include "mouse_control.h"
 #include "ui_layout.h"
 #include "widescreen.h"
 
@@ -792,6 +793,7 @@ void sr_mga_register_module_policy(void) {
     sr_module_set_policy(
         s_mga_modules,
         (uint32_t)(sizeof(s_mga_modules) / sizeof(s_mga_modules[0])));
+    sr_mga_mouse_install();
 }
 
 /* Stage-warp hook installed at mgp_main:FUN_08875e68 (0x08875e68).
