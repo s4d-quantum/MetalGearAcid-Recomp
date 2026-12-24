@@ -1683,6 +1683,26 @@ target); the same settings do report one in a program that lacks a barrier.
 The D3D12 shader has the same line. There the rows are in a constant buffer,
 where HLSL allows such an index. It was not run.
 
+### MGA-F-070 - Texture dump: text the game draws, and keys left behind
+
+`index.tsv` has three more columns: `last_present`, `src_size` (the declared
+size) and `addr` (where the texture was when first drawn). They show two kinds
+of keys that a pack author can skip.
+
+- **Text.** The game writes a line into one buffer and changes it every 6
+  presents while the text appears (48 for some lines). 158 of the 237 keys of
+  the menu route are such pictures of one 416x80 buffer. In lists the text
+  moves through memory, but its palette stays the same. Of 1,132 such index
+  entries from the menu, four stages and all cards, none is a picture of the
+  disc, and no disc picture has one of their palettes. Card art is not caught:
+  each card loads at a new address with its own palette.
+- **Keys left behind.** When a texture's sampled reach grows, its smaller key is
+  not drawn again at that place. The growth mostly happens inside one present.
+  15 keys on the menu route, up to 37 in a stage.
+
+`tools/texpack/texpack.py classify` in the main repository applies both rules.
+The keys, the pictures and the first three columns are the same as before.
+
 ## Ranked improvement opportunities
 
 | Rank | Priority | Opportunity | Evidence | Confidence | Disposition |
