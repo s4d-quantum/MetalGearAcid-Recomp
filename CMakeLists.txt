@@ -438,8 +438,10 @@ set(MGA_RUNTIME_SRCS
 if(WIN32)
   list(APPEND MGA_RUNTIME_SRCS
     ${RT}/gui.c
+    ${RT}/gpu_sdl3vk/present_layout.c
     ${RT}/graphics_settings.c
     ${RT}/input_settings.c
+    ${RT}/save_dialog_win.c
     ${RT}/audio_xaudio2.cpp
     ${RT}/h264_mf.c
     ${RT}/h264_psmf.c
@@ -479,9 +481,11 @@ if(MGA_ENABLE_VULKAN)
     ${RT}/gpu_sdl3vk/ge_gpu.c
     ${RT}/gpu_sdl3vk/pipeline_cache_vk.c
     ${RT}/gpu_sdl3vk/post_vk.c
-    ${RT}/gpu_sdl3vk/present_layout.c
     ${RT}/gpu_sdl3vk/shader_state.c
     ${RT}/gpu_sdl3vk/smaa_vk.c)
+  if(NOT WIN32) # the list for Windows has it
+    list(APPEND MGA_RUNTIME_SRCS ${RT}/gpu_sdl3vk/present_layout.c)
+  endif()
 endif()
 if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
   list(APPEND MGA_RUNTIME_SRCS
@@ -566,9 +570,9 @@ if(MGA_RUNTIME_ONLY)
     target_compile_options(mga_runtime_compile PRIVATE
       /clang:-Wno-macro-redefined)
   endif()
-  return()
 endif()
 
+if(NOT MGA_RUNTIME_ONLY) # the game itself; its contents are not indented
 add_executable(mga_driver
   ${RT}/driver.c
   tools/mga/module_policy.c
@@ -743,9 +747,12 @@ add_custom_command(TARGET mga_driver POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
           "${CMAKE_CURRENT_SOURCE_DIR}/config/ui_layout.toml"
           "$<TARGET_FILE_DIR:mga_driver>/config/ui_layout.toml")
+endif() # NOT MGA_RUNTIME_ONLY
 
 if(MGA_ENABLE_VULKAN AND NOT MGA_RUNTIME_ONLY)
-  find_program(MGA_GLSLANG_VALIDATOR glslangValidator)
+  # The Vulkan SDK for Windows does not have to be on PATH.
+  find_program(MGA_GLSLANG_VALIDATOR glslangValidator
+    HINTS "${Vulkan_ROOT}/Bin" "$ENV{VULKAN_SDK}/Bin")
   if(MGA_GLSLANG_VALIDATOR)
     file(GLOB MGA_POST_GLSL_FILES CONFIGURE_DEPENDS
       "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post/*.glsl")
