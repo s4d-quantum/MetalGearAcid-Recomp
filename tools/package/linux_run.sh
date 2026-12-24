@@ -19,6 +19,7 @@ Usage: $self [options]
   --turn-speed <1-8>     speed up the other units' turns
   --pace <1-4>           shorten the waiting in actions
   --saves list           list your saves (also: backups, restore, export, import)
+  --diagnostics          collect logs and settings in a zip file for a bug report
 
 The F1 key opens the settings in the game. README.txt has more.
 EOF
@@ -37,17 +38,15 @@ for ((i = 0; i < ${#args[@]}; i++)); do
         --headless) window=0 ;;
         --boot | --image) window=0 needs_disc=0 ;;
         --configure | --configure-input) window=0 needs_disc=0 ;;
-        --saves) window=0 needs_disc=0; break ;;   # the rest belongs to --saves
+        --saves | --diagnostics) window=0 needs_disc=0; break ;;   # the rest belongs to it
         -h | --help) usage; exit 0 ;;
     esac
 done
 
-# The game writes a log by default only when it is told a data folder. The default folder must
-# not be passed as one: the game would then look for the saves in another subfolder.
+# Where the game writes its log, for the messages below.
 [[ -n $data ]] || data=${XDG_DATA_HOME:-${HOME:-}/.local/share}/mga-remaster
 if [[ -z $log && ${SR_LOG:-1} != 0 ]]; then
     log=${SR_LOG_FILE:-$data/logs/mga.log}
-    export SR_LOG_FILE=$log
 fi
 
 # Started from the applications menu, nobody sees what is printed.
@@ -96,12 +95,7 @@ To keep the new place, make this folder again with --iso, or write the path into
     export PSP_ISO=$disc
 fi
 
-command=("$mga")
-if ((window)); then
-    # The generated image, its address and its entry point (config/mga.toml, [module]).
-    command+=(--boot "$here/bin/mga_image.bin" 08804000 0880432c none --gui)
-fi
-command+=("$@")
+command=("$mga" "$@")
 
 ((from_desktop)) || exec "${command[@]}"
 

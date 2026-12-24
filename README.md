@@ -119,7 +119,7 @@ such as `--fullscreen`, go to the game.
 ### Settings, saves and logs
 
 Settings (`graphics.ini`, `input.ini`), saves (`memstick\PSP\SAVEDATA`) and
-logs (`logs\mga.log`, with `mga.previous.log` from the run before) share one
+logs (`logs\mga.log`) share one
 data folder: `%LOCALAPPDATA%\Metal Gear Acid Recomp` by default, or the folder
 in `SR_DATA_DIR` / `--data-dir`. The first launch copies settings and saves
 from the locations older versions used (beside `mga.exe` and the repository's
@@ -130,6 +130,27 @@ turns the log off.
 F11 switches between a window and full screen. `--fullscreen` starts full
 screen, as does RecompLauncher's Big Picture mode
 (`RECOMPLAUNCHER_MODE=bigpicture`).
+
+The window that opens before the game has the turn speed-up and the four pacing factors. For the other settings,
+edit `graphics.ini` with the game closed; your comments in it stay.
+
+The renderers do not offer the same settings:
+
+- **D3D12** (default): turn speed-up, action pacing, mouse, texture packs and saves.
+- **Vulkan** (`renderer = vk`): also widescreen, UI scale, post-processing, the F1 settings and your own buttons in
+  the game's prompts. Build it with `--renderer combined` or `--renderer vulkan`; this needs the Vulkan SDK.
+
+If `graphics.ini` asks for something the renderer cannot do, `logs\mga.log` names it.
+
+### Reporting a problem
+
+The logs of the last five runs are kept: `mga.log`, `mga.previous.log`, `mga.previous-2.log` and so on. If the
+game crashes, the end of its log says where.
+
+**Collect Diagnostics** under **Problems?** in the F1 settings puts the logs, your settings and a description of your
+computer in one zip file in the `diagnostics` folder beside the logs folder. It holds no saves or game data, and
+your user name and home folder are taken out. `mga --diagnostics` does the same with the game closed.
+Attach the file to your report.
 
 ### RecompLauncher
 
@@ -252,6 +273,27 @@ Keys and pad buttons keep working and always win over the mouse. Set
 `pointer.enabled = false` in `input.ini`, or pass `--mouse-control off`, to get
 the plain `mouse.*` button bindings back.
 
+### Controllers and keys
+
+Most controllers work when you plug them in, also during the game. Whoever presses a button plays, so you can
+change between controllers.
+
+The F1 settings (Vulkan renderer) have these under **Input**; open them with F1 or by pressing the right stick:
+
+| Setting | What it does |
+|---|---|
+| **Buttons** | Changes which button or key does what. Choose one, then **Replace** or **Add another**, and press the new one. If it was already in use, the two change places |
+| **Swap Circle and Cross** | Puts OK on the lower button |
+| **Reset Buttons** | Goes back to the original buttons |
+| **Button Names** | Names buttons as on an Xbox, PlayStation or Nintendo controller. **Automatic** follows the one you use |
+| **Show my buttons in the game's prompts** | The game's pictures show your button or key in place of the PSP's |
+
+The same settings are in `input.ini` as `gamepad.*`, `keyboard.*`, `button_names` and `game_prompts`. Saving
+from the F1 settings writes the file again without comments you added.
+
+If a controller is not recognized or its buttons are mixed up, put a `gamecontrollerdb.txt` with a line for it in the
+data folder. The [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) project has one.
+
 ### Turn speed-up
 
 `turn_speed = N` in `graphics.ini` (1 to 8, default 1), `--turn-speed N`, or **Turn Speed-Up** in the F1
@@ -300,7 +342,7 @@ the image.
 | Renderer | Internal GE resolution | Texture scaling | Role |
 |---|---|---|---|
 | D3D12 | 1x-8x | 1x-5x xBRZ | Recommended high-resolution renderer |
-| Vulkan | Native 512x272 target | 1x-5x xBRZ | Alternate hardware renderer |
+| Vulkan | 1x-8x | 1x-5x xBRZ | All settings; the only hardware renderer on Linux |
 | Software | Native PSP resolution | None | Pixel-exact reference baseline |
 
 xBRZ scales decoded game textures before hardware upload. It does not scale
@@ -308,7 +350,7 @@ framebuffer/render-target textures, and higher factors can use substantially
 more GPU memory. D3D12 **Balanced** shading uses variable-rate shading on
 supported GPUs; **Full resolution** shades every internal-resolution fragment.
 
-Settings are persisted in `graphics.ini` beside the executable. The equivalent
+The settings are kept in `graphics.ini` in the data folder. The equivalent
 keys are `renderer`, `internal_resolution`, `texture_scale`, and
 `d3d12_full_rate`.
 
@@ -357,6 +399,9 @@ mga --saves restore 001 [backup]
 mga --saves export <folder> [slot ...] [--overwrite]
 mga --saves import <folder> [slot ...] [--overwrite]
 ```
+
+On Windows, write `"Launch Metal Gear Acid.bat"` in place of `mga`; on Linux, `run.sh`. On Windows, do not end a
+folder in quotes with a backslash.
 
 `<folder>` is a Memory Stick folder, that is, one with `PSP/SAVEDATA` in it. Give PPSSPP's to move saves
 to PPSSPP or from it. A different save already in a slot stays unless you add `--overwrite`. When importing,
@@ -450,13 +495,13 @@ Settings, saves and logs are not in the game folder, so it is safe to make that 
 | Settings | `~/.local/share/mga-remaster/graphics.ini` and `input.ini` |
 | Saves | `~/.local/share/mga-remaster/ms0/PSP/SAVEDATA/` |
 | Older versions of your saves | `~/.local/share/mga-remaster/save-backups/` |
-| Log of the last start | `~/.local/share/mga-remaster/logs/mga.log` |
+| Logs of the last five runs | `~/.local/share/mga-remaster/logs/` |
 
 `run.sh --data-dir <folder>` keeps all of them in another folder; the saves are then in
 `memstick/PSP/SAVEDATA/` there. If you set `XDG_DATA_HOME`, it replaces `~/.local/share`.
 
-If the game does not start, look at the end of the log. Started from the menu, the game shows a message when
-something goes wrong.
+If the game does not start, look at the end of `mga.log`. Started from the menu, the game shows a message when
+something goes wrong. See also [Reporting a problem](#reporting-a-problem).
 
 ## License
 

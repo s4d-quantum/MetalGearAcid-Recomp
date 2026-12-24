@@ -417,6 +417,7 @@ set(MGA_RUNTIME_SRCS
   ${RT}/settings_overlay_state.c
   ${RT}/input_config.c
   ${RT}/input_bind.c
+  ${RT}/button_icons.c
   ${RT}/input_script.c
   ${RT}/pointer_input.c
   ${RT}/speed_control.c
@@ -577,6 +578,7 @@ add_executable(mga_driver
   ${RT}/driver.c
   tools/mga/module_policy.c
   tools/mga/ui_widgets.c
+  tools/mga/button_prompts.c
   tools/mga/mouse_control.c
   tools/mga/mouse_control_host.c
   tools/mga/turn_speed.c
@@ -870,7 +872,16 @@ if(BUILD_TESTING)
     ${RT}/platform.c)
   target_include_directories(mga_diagnostics_tests PRIVATE
     "${PSP_RECOMP_DIR}/third_party/stb")
-  foreach(test_name IN ITEMS input_bind diagnostics)
+  add_executable(mga_button_icons_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/button_icons_test.c
+    ${RT}/button_icons.c
+    ${RT}/input_bind.c
+    ${RT}/input_config.c
+    ${RT}/settings_path.c
+    ${RT}/platform.c)
+  target_include_directories(mga_button_icons_tests PRIVATE
+    "${PSP_RECOMP_DIR}/third_party/xxhash")
+  foreach(test_name IN ITEMS input_bind diagnostics button_icons)
     set(test_target mga_${test_name}_tests)
     target_include_directories(${test_target} PRIVATE "${RT}")
     target_compile_definitions(${test_target} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -1104,6 +1115,7 @@ if(BUILD_TESTING)
     ${PSP_RECOMP_DIR}/src/ref/interp.cpp
     ${RT}/vfpu_interp.c
     ${RT}/vfpu_asin.c
+    ${RT}/log_file.c
     ${RT}/settings_path.c
     ${RT}/platform.c
     ${RT}/perf_stats.c)

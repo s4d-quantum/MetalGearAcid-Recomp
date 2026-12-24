@@ -16,6 +16,7 @@ if "%~1"=="" goto args_done
 if /I "%~1"=="--game" goto arg_game
 if /I "%~1"=="--data-dir" goto arg_data_dir
 if /I "%~1"=="--saves" set "MGA_SKIP_SETTINGS=1"
+if /I "%~1"=="--diagnostics" set "MGA_SKIP_SETTINGS=1"
 set MGA_ARGS=%MGA_ARGS% "%~1"
 shift
 goto parse_args

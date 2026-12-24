@@ -23,7 +23,8 @@ SPEC.loader.exec_module(bundle)
 WIDTH, HEIGHT = 144, 80
 FAKE_GAME = """#!/bin/sh
 { for a in "$@"; do printf 'arg=%s\\n' "$a"; done
-  printf 'iso=%s\\nlog=%s\\ndata=%s\\n' "$PSP_ISO" "$SR_LOG_FILE" "$SR_DATA_DIR"; } >"$FAKE_OUT"
+  printf 'iso=%s\\nlog=%s\\ndata=%s\\n' "$PSP_ISO" "$SR_LOG_FILE" "$SR_DATA_DIR"
+  printf 'me=%s\\n' "$0"; } >"$FAKE_OUT"
 exit "${FAKE_CODE:-0}"
 """
 
@@ -495,19 +496,8 @@ class StartScriptTests(BundleTestCase):
     def test_starts_in_a_window_with_all_arguments(self):
         result = self.start("--turn-speed", "4", "a b", "")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.args, [
-            "--boot", f"{self.output}/bin/mga_image.bin", "08804000", "0880432c", "none", "--gui",
-            "--turn-speed", "4", "a b", "",
-        ])
+        self.assertEqual(self.args, ["--turn-speed", "4", "a b", ""])
         self.assertEqual(self.vars["iso"], str(self.disc))
-
-    def test_boot_address_is_the_configured_one(self):
-        with (ROOT / "config" / "mga.toml").open("rb") as stream:
-            module = bundle.tomllib.load(stream)["module"]
-        self.assertIn(
-            f" {module['base']:08x} {module['entry']:08x} none ",
-            (PACKAGE / "linux_run.sh").read_text(),
-        )
 
     def test_headless_arguments_go_through_unchanged(self):
         self.start("--headless", "--max-presents", "600")
@@ -523,13 +513,13 @@ class StartScriptTests(BundleTestCase):
         link = self.temp / "bin link"
         link.symlink_to(self.output / "run.sh")
         self.assertEqual(self.start(program=link, cwd="/").returncode, 0)
-        self.assertEqual(self.args[1], f"{self.output}/bin/mga_image.bin")
+        self.assertEqual(self.vars["me"], f"{self.output}/bin/mga")
 
     def test_works_after_the_folder_is_moved(self):
         moved = self.temp / "elsewhere"
         self.output.rename(moved)
         self.assertEqual(self.start(program=moved / "run.sh").returncode, 0)
-        self.assertEqual(self.args[1], f"{moved}/bin/mga_image.bin")
+        self.assertEqual(self.vars["me"], f"{moved}/bin/mga")
 
     def test_disc_order(self):
         given, variable = self.temp / "given.iso", self.temp / "variable.iso"
@@ -558,17 +548,18 @@ class StartScriptTests(BundleTestCase):
         self.disc.unlink()
         self.assertEqual(self.start("--saves", "list").returncode, 0)
         self.assertEqual(self.args, ["--saves", "list"])
+        self.assertEqual(self.start("--diagnostics").returncode, 0)
 
-    def test_log_is_on_and_the_data_folder_is_left_to_the_game(self):
+    def test_log_and_data_folder_are_left_to_the_game(self):
         self.start()
-        self.assertEqual(
-            self.vars["log"], f"{self.temp}/home/.local/share/mga-remaster/logs/mga.log"
-        )
-        self.assertEqual(self.vars["data"], "")
-        self.start("--data-dir", "here")
-        self.assertEqual(self.vars["log"], "here/logs/mga.log")
-        self.start(SR_LOG="0")
-        self.assertEqual(self.vars["log"], "")
+        self.assertEqual((self.vars["log"], self.vars["data"]), ("", ""))
+        shown = self.fake_zenity()   # but the message of a failure says where the log is
+        self.start(FAKE_CODE="1", DISPLAY=":fake")
+        self.assertIn(f"{self.temp}/home/.local/share/mga-remaster/logs/mga.log", shown.read_text())
+        self.start("--data-dir", "here", FAKE_CODE="1", DISPLAY=":fake")
+        self.assertIn("here/logs/mga.log", shown.read_text())
+        self.start(FAKE_CODE="1", DISPLAY=":fake", SR_LOG="0")
+        self.assertNotIn("mga.log", shown.read_text())
 
     def test_errors_reach_a_player_without_a_terminal(self):
         dialog = self.fake_zenity()

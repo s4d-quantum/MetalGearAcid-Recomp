@@ -219,7 +219,7 @@
   },
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your Memory Stick saves. Copy a ULUS10006 save folder from a PSP here.", "open": "saves" },
-    { "id": "logs", "label": "Logs", "help": "mga.log from the last run and mga.previous.log from the one before. Attach them to a crash report.", "open": "logs" }
+    { "id": "logs", "label": "Logs", "help": "mga.log from the last run and mga.previous*.log from the four before. Attach them to a crash report.", "open": "logs" }
   ],
   "system": {
     "windows": { "version": "10" }

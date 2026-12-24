@@ -21,9 +21,10 @@ SETTINGS, SAVES AND LOGS
     ~/.local/share/mga-remaster/                    settings
     ~/.local/share/mga-remaster/ms0/PSP/SAVEDATA/   saves
     ~/.local/share/mga-remaster/save-backups/       older versions of your saves
-    ~/.local/share/mga-remaster/logs/mga.log        log of the last start
+    ~/.local/share/mga-remaster/logs/               logs of the last five runs
   F1 opens the settings in the game. F11 switches full screen.
   ./run.sh --help lists some options.
+  ./run.sh --diagnostics puts logs and settings in one zip file for a bug report.
 
 MENU ENTRY
   In the source folder:
