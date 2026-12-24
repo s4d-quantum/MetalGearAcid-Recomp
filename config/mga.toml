@@ -3,7 +3,7 @@
 [runtime]
 repository = "https://github.com/s4d-quantum/psp-recomp.git"
 branch = "main"
-commit = "cbd41476e1b19523c6b43f93ac8cc964a17a0e2d"
+commit = "86fa3646051310f2c1b24c56b33104cdbf64b0f4"
 
 [disc]
 id = "ULUS10006"

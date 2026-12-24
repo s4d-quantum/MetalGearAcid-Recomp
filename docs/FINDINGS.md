@@ -1631,14 +1631,57 @@ for the cache. The second time it is already in the CPU cache and takes about
 30 samples against 150-170 for the first, so one shared hash would gain little.
 A pack that has every menu size and no match costs 0.020 ms per present.
 
-In 3D scenes Vulkan frames are not repeatable, before and after this change:
-from run to run up to about 2,000 of the 130,560 pixels differ, nearly all by
-one step of the 5-bit target. Menus, loading screens and game state repeat
-exactly. It also happens at 1x, with `SR_VULKAN_SYNC_TEXTURE_DECODE=1` and with
-`SR_GPU_TNL=0`. The cause is not known.
+Vulkan frames of 3D scenes were not repeatable, before and after this change.
+MGA-F-069 has the cause.
 
 D3D12 already hashed textures in 32-byte steps. Its hash of framebuffer memory
 (`target_cpu_hash`) still goes byte by byte.
+
+### MGA-F-069 - Vulkan: wrong dither rows, different from run to run
+
+Vulkan frames of 3D scenes differed between runs of the same build in up to
+about 2,000 of 130,560 pixels, by one step of the 5-bit target. The draws sent
+to the GPU were the same. Menus and loading screens repeated exactly, because
+the draws there do not dither.
+
+The cause was one line of `psp.frag`: `pc.dither_rows[pixel.y & 3]`. Vulkan
+allows a push constant to be indexed only with a value that is the same for all
+pixels shaded together (dynamically uniform). RADV uses the index of one pixel
+for the whole group, so the others got the dither row of another line. Which
+pixels share a group depends on timing. The shader now reads the vector and
+selects the row from the copy.
+
+So the dither was also wrong, not only unsteady. It drew vertical stripes in
+place of the PSP's checker pattern. Pixels equal to the software renderer at
+1x, four frames per stage:
+
+| Stage | Before | After |
+|---|---:|---:|
+| `st00` | 57.7% | 93.5% |
+| `st01` | 65.4% | 98.1% |
+| `st09f3` | 72.7% | 98.9% |
+| `st05b` | 70.8% | 97.3% |
+| `st11f2` | 71.2% | 96.8% |
+
+How it was found: a diagnostic build submitted the commands of one frame again
+and again and compared the raw target. 300 of 300 repeats differed, and none
+with `RADV_DEBUG=nobinning`. One draw without blending or target copies was
+enough. Test shaders that wrote one intermediate value each showed that
+position, texture coordinates, colour, fog, depth and the shaded colour were
+stable and `dither_value` was not. A separate program showed that interpolated
+values are the same with and without binning.
+
+No validation layer reports this. `tools/tests/test_vulkan_shader_rules.py`
+checks the shader sources for such an index.
+
+What is left: in 3 of 43,000 repeats one or two blocks of 2x2 pixels got
+another colour, those looked at in the dark sky of `st00`. The place changes
+and the depth is the same. The cause is not known. Synchronization validation
+found no hazard in the first 166 submissions of that stage (7,503 copies of the
+target); the same settings do report one in a program that lacks a barrier.
+
+The D3D12 shader has the same line. There the rows are in a constant buffer,
+where HLSL allows such an index. It was not run.
 
 ## Ranked improvement opportunities
 
