@@ -424,6 +424,9 @@ set(MGA_RUNTIME_SRCS
   ${RT}/audio_mixer.c
   ${RT}/sas_reverb.c
   ${RT}/savedata.c
+  ${RT}/save_host.c
+  ${RT}/save_picker.c
+  ${RT}/save_store.c
   ${RT}/ge.c
   ${RT}/texrep.c
   ${RT}/texrep_loader.c
@@ -509,6 +512,8 @@ if(MGA_RUNTIME_ONLY)
   target_compile_definitions(mga_runtime_compile PRIVATE
     _CRT_SECURE_NO_WARNINGS
     SR_GAME_TITLE="Metal Gear Acid"
+    SR_SAVE_GAME_ID="ULUS10006"
+    SR_SAVE_LEGACY_KEY="002"
     SR_ENABLE_KZL_TWIN_STICK=0)
   if(MGA_HAVE_LIBKTX)
     target_compile_definitions(mga_runtime_compile PRIVATE SR_HAVE_LIBKTX=1)
@@ -565,6 +570,8 @@ endif()
 target_compile_definitions(mga_driver PRIVATE
   _CRT_SECURE_NO_WARNINGS
   SR_GAME_TITLE="Metal Gear Acid"
+  SR_SAVE_GAME_ID="ULUS10006"
+  SR_SAVE_LEGACY_KEY="002"
   SR_CONFIG_BOOT_IMAGE="mga_image.bin"
   SR_CONFIG_BOOT_BASE=0x08804000u
   SR_CONFIG_BOOT_ENTRY=0x0880432cu
@@ -841,6 +848,28 @@ if(BUILD_TESTING)
     target_compile_options(mga_post_chain_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_post_chain COMMAND mga_post_chain_tests)
+
+  add_executable(mga_save_store_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/save_store_test.c
+    ${RT}/save_host.c
+    ${RT}/save_picker.c
+    ${RT}/save_store.c
+    ${RT}/settings_path.c
+    ${RT}/platform.c)
+  target_include_directories(mga_save_store_tests PRIVATE "${RT}")
+  target_compile_definitions(mga_save_store_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS SR_SAVE_GAME_ID="TEST00001")
+  target_compile_options(mga_save_store_tests PRIVATE
+    ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_save_store_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_save_store_tests PRIVATE -Wall -Wextra)
+  endif()
+  if(MGA_SANITIZER_FLAGS)
+    target_link_options(mga_save_store_tests PRIVATE ${MGA_SANITIZER_FLAGS})
+  endif()
+  add_test(NAME mga_save_store COMMAND mga_save_store_tests)
 
   add_executable(mga_settings_overlay_tests EXCLUDE_FROM_ALL
     ${PSP_RECOMP_DIR}/tools/tests/settings_overlay_test.c

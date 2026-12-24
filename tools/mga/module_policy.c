@@ -802,6 +802,23 @@ void sr_mga_register_module_policy(void) {
  * Redirects $a0 (stage name pointer) to a scratch buffer at 0x08800100 inside
  * the reserved usersystemlib page (never mutates rodata). */
 #define MGA_WARP_SCRATCH_ADDR 0x08800100u
+/* The game's own note of the current stage is in its saved variables. A suspend save made after a warp
+ * would otherwise resume in the stage the warp replaced. Evidence: docs/re/savedata.md. */
+#define MGA_SAVED_VARS_PTR 0x08942b2cu
+#define MGA_STAGE_NAME_SIZE 16u
+
+static void warp_rename_stage(const char *from, const char *to) {
+    static const uint32_t offsets[] = {0x18u, 0x28u};
+    uint32_t vars = MEM_R32(MGA_SAVED_VARS_PTR);
+    if (strlen(to) >= MGA_STAGE_NAME_SIZE || !sr_inrange(vars) || !sr_inrange(vars + 0x37u)) return;
+    for (size_t n = 0; n < sizeof(offsets) / sizeof(offsets[0]); n++) {
+        uint32_t name = vars + offsets[n];
+        size_t i = 0;
+        while (from[i] && sr_r8(name + (uint32_t)i) == (uint8_t)from[i]) i++;
+        if (from[i] || sr_r8(name + (uint32_t)i)) continue;
+        for (i = 0; i <= strlen(to); i++) MEM_W8(name + (uint32_t)i, (uint8_t)to[i]);
+    }
+}
 
 void sr_mga_stage_warp_hook(CpuState *s) {
     static int s_applied;
@@ -845,6 +862,7 @@ void sr_mga_stage_warp_hook(CpuState *s) {
         MEM_W8(MGA_WARP_SCRATCH_ADDR + (uint32_t)j, (uint8_t)target[j]);
     MEM_W8(MGA_WARP_SCRATCH_ADDR + (uint32_t)tlen, 0u);
     s->r[4] = MGA_WARP_SCRATCH_ADDR;
+    warp_rename_stage(current, target);
     s_applied = 1;
     sr_warp_mark_applied();
     sr_ui_layout_set_stage(target);

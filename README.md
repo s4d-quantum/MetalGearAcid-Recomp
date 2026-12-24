@@ -335,6 +335,33 @@ save before copying or testing it. See
 [Isolated memstick fixtures](docs/REPRODUCTION.md#7-isolated-memstick-fixtures)
 for verified copy and validation commands.
 
+### Save slots, backups and moving saves
+
+The game asks which slot to use when you save or load. Pick one with the arrow keys or D-pad and the
+game's confirm button, or click it; Escape goes back. Before a save is replaced you are asked.
+Versions before P1.4-T3 did not ask and wrote every normal save to slot 001.
+
+The last 10 versions of every slot, suspended battles (slot 000) included, are kept in `save-backups` in
+the data folder. **Restore** under **Saves** in the F1 overlay puts the previous version back; the save it
+replaces goes into the backups first. Set `SR_SAVE_BACKUPS` to another folder to keep them there, or to
+`0` to keep none.
+
+The same from the command line, with the game closed:
+
+```bash
+mga --saves list
+mga --saves backups 001
+mga --saves restore 001 [backup]
+mga --saves export <folder> [slot ...] [--overwrite]
+mga --saves import <folder> [slot ...] [--overwrite]
+```
+
+`<folder>` is a Memory Stick folder, that is, one with `PSP/SAVEDATA` in it. Give PPSSPP's to move saves
+to PPSSPP or from it. A different save already in a slot stays unless you add `--overwrite`. When importing,
+the save it replaces goes into the backups; when exporting, it is lost.
+
+Normal saves made before P1.4-T3 load here but not in PPSSPP or on a PSP. Load them once and save again.
+
 `SR_FPS_COUNTER=1` updates the window title every 500 ms with rolling FPS and
 average frame time on GDI, Vulkan, and D3D12.
 
