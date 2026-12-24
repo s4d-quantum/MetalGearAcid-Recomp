@@ -416,6 +416,9 @@ set(MGA_RUNTIME_SRCS
   ${RT}/input_config.c
   ${RT}/input_script.c
   ${RT}/pointer_input.c
+  ${RT}/speed_control.c
+  ${RT}/audio_compress.c
+  ${RT}/frame_skip.c
   ${RT}/kzl_twinstick.c
   ${RT}/startup_check.c
   ${RT}/audio_mixer.c
@@ -537,6 +540,8 @@ add_executable(mga_driver
   tools/mga/ui_widgets.c
   tools/mga/mouse_control.c
   tools/mga/mouse_control_host.c
+  tools/mga/turn_speed.c
+  tools/mga/turn_speed_host.c
   ${MGA_RUNTIME_SRCS})
 target_include_directories(mga_driver PRIVATE
   "${RT}" ${MGA_TEXREP_INCLUDES})
@@ -915,6 +920,30 @@ if(BUILD_TESTING)
   endif()
   add_test(NAME mga_mouse_control COMMAND mga_mouse_control_tests)
 
+  add_executable(mga_turn_speed_tests EXCLUDE_FROM_ALL
+    tools/tests/mga_turn_speed_test.c
+    tools/mga/turn_speed.c
+    ${RT}/speed_control.c
+    ${RT}/audio_compress.c
+    ${RT}/frame_skip.c)
+  target_include_directories(mga_turn_speed_tests PRIVATE "${RT}" tools/mga)
+  target_compile_definitions(mga_turn_speed_tests PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(mga_turn_speed_tests PRIVATE
+    ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+  if(MGA_SANITIZER_FLAGS)
+    target_link_options(mga_turn_speed_tests PRIVATE ${MGA_SANITIZER_FLAGS})
+  endif()
+  if(NOT WIN32)
+    target_link_libraries(mga_turn_speed_tests PRIVATE m)
+  endif()
+  if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+    target_compile_options(mga_turn_speed_tests PRIVATE /W3)
+  else()
+    target_compile_options(mga_turn_speed_tests PRIVATE -Wall -Wextra)
+  endif()
+  add_test(NAME mga_turn_speed COMMAND mga_turn_speed_tests)
+
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL
       ${PSP_RECOMP_DIR}/tools/tests/texture_scaler_test.cpp
@@ -931,6 +960,8 @@ if(BUILD_TESTING)
     ${RT}/recomp.c
     ${RT}/checkpoint.c
     ${RT}/ui_layout.c
+    ${RT}/speed_control.c
+    ${RT}/frame_skip.c
     ${RT}/widescreen.c
     ${SAVEDATA_CRYPTO}/SHA1.c
     ${RT}/dispatch_table.c

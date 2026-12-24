@@ -250,6 +250,17 @@ Keys and pad buttons keep working and always win over the mouse. Set
 `pointer.enabled = false` in `input.ini`, or pass `--mouse-control off`, to get
 the plain `mouse.*` button bindings back.
 
+### Turn speed-up
+
+`turn_speed = N` in `graphics.ini` (1 to 8, default 1), `--turn-speed N`, or **Turn Speed-Up** in the F1
+settings overlay runs the game at up to N times normal speed while it does not wait for you: in other
+units' turns, between turns, and while your unit walks or attacks. Dialogue and scripted scenes keep
+their speed. Sound is shortened to match without a change of pitch.
+
+Press any button except triangle, or click, to go back to normal speed until your next turn or action.
+The rules and the dice do not change with the speed. If the computer is too slow to draw every frame at
+the chosen speed, frames are left out.
+
 ### Graphics quality
 
 The combined build offers **Automatic**, **D3D12 hardware**,
