@@ -778,6 +778,22 @@ void sr_mga_projection_hook(CpuState *s) {
         s->f[12] * s->f[13], s->f[12] * s->f[14]);
 }
 
+/* mgp_main:0x088187f4: the look-around camera marks the unit nearest to the middle of the screen, if
+ * it is within 96 pixels. $sp+0 = x of the projected unit. Give it the x of the 480-pixel picture, so
+ * that the same stick input marks the same unit at every aspect ratio. */
+void sr_mga_look_pick_hook(CpuState *s) {
+    float sx = 1.0f, x;
+    uint32_t bits;
+    if (!sr_widescreen_compute_proj_sx(
+            sr_graphics_effective_aspect(), sr_widescreen_current_stage(), &sx, NULL))
+        return;
+    bits = MEM_R32(s->r[29]);
+    memcpy(&x, &bits, sizeof(x));
+    x = 240.0f + (x - 240.0f) / sx;
+    memcpy(&bits, &x, sizeof(bits));
+    MEM_W32(s->r[29], bits);
+}
+
 /* Telemetry hook installed at mgp_main:mga_cull_aabb (0x0887e0b4).
  * Verifies cam0.proj1[5] / cam0.proj1[0] stays matched to target_aspect when Hor+ is active. */
 void sr_mga_cull_hook(CpuState *s) {

@@ -9,6 +9,10 @@ at = 0x0888c3d0
 handler = "sr_mga_projection_hook"
 
 [[instruction_hook]]
+at = 0x088187f4
+handler = "sr_mga_look_pick_hook"
+
+[[instruction_hook]]
 at = 0x0887e0b4
 handler = "sr_mga_cull_hook"
 

@@ -1703,6 +1703,25 @@ of keys that a pack author can skip.
 `tools/texpack/texpack.py classify` in the main repository applies both rules.
 The keys, the pictures and the first three columns are the same as before.
 
+### MGA-F-071 - Without real-time pacing, the game's clock counts work
+
+The game measures each frame with `sceDisplayGetAccumulatedHcount`, which the
+runtime derives from the vblank count. Without real-time pacing (`SR_NOVBPACE`,
+fast-forward, so every regression scenario) `sr_yield` delivers a vblank per
+used-up time slice of 20,000 yields. A frame with more guest work is then a
+longer frame: 2 to 4 vblanks on `st05b`. Animations that count time end after
+another number of presents, and a scripted press can meet another menu.
+
+Runs repeat exactly, but two settings that change the amount of work (aspect
+ratio, native or interpreted code) cannot be compared by pad script. With
+`SR_TIMESLICE=2000000000` no slice is used up within a frame and most
+frames last 2 vblanks. `run.py --aspect` in the main repository
+sets it. Presses then need other times than in the older scenarios.
+
+With the clock held equal, 21:9 plays exactly as 480x272. The one thing that
+read the projection to choose something was the marker of the overhead view; the
+hook at `0x088187f4` gives it the x of the 480-pixel picture.
+
 ## Ranked improvement opportunities
 
 | Rank | Priority | Opportunity | Evidence | Confidence | Disposition |
