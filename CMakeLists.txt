@@ -409,11 +409,14 @@ set(MGA_RUNTIME_SRCS
   ${RT}/pgf.c
   ${RT}/settings_path.c
   ${RT}/log_file.c
+  ${RT}/crash_report.c
+  ${RT}/diagnostics.c
   ${RT}/graphics_config.c
   ${RT}/graphics_auto.c
   ${RT}/post_chain.c
   ${RT}/settings_overlay_state.c
   ${RT}/input_config.c
+  ${RT}/input_bind.c
   ${RT}/input_script.c
   ${RT}/pointer_input.c
   ${RT}/speed_control.c
@@ -503,6 +506,33 @@ else()
     endif()
   endif()
 endif()
+
+# What a bug report calls this build: the commits of both repositories. Asked again after each
+# commit; only diagnostics.c is compiled anew.
+find_package(Git QUIET)
+set(MGA_BUILD_VERSION "")
+if(GIT_FOUND)
+  foreach(source_dir IN ITEMS "${CMAKE_CURRENT_SOURCE_DIR}" "${PSP_RECOMP_DIR}")
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} describe --always --dirty --exclude=*
+      WORKING_DIRECTORY "${source_dir}"
+      OUTPUT_VARIABLE source_version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(
+      COMMAND ${GIT_EXECUTABLE} rev-parse --path-format=absolute --git-path logs/HEAD
+      WORKING_DIRECTORY "${source_dir}"
+      OUTPUT_VARIABLE source_log OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(APPEND MGA_BUILD_VERSION "${source_version} ")
+    if(EXISTS "${source_log}")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source_log}")
+    endif()
+  endforeach()
+endif()
+string(STRIP "${MGA_BUILD_VERSION}" MGA_BUILD_VERSION)
+if(NOT MGA_BUILD_VERSION)
+  set(MGA_BUILD_VERSION "unknown")
+endif()
+set_source_files_properties("${RT}/diagnostics.c" PROPERTIES
+  COMPILE_DEFINITIONS "SR_BUILD_VERSION=\"${MGA_BUILD_VERSION}\"")
 
 if(MGA_RUNTIME_ONLY)
   add_library(mga_runtime_compile STATIC ${MGA_RUNTIME_SRCS})
@@ -816,6 +846,42 @@ if(BUILD_TESTING)
     target_compile_options(mga_input_config_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_input_config COMMAND mga_input_config_tests)
+
+  add_executable(mga_input_bind_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/input_bind_test.c
+    ${RT}/input_bind.c
+    ${RT}/input_config.c
+    ${RT}/settings_path.c
+    ${RT}/platform.c)
+  add_executable(mga_diagnostics_tests EXCLUDE_FROM_ALL
+    ${PSP_RECOMP_DIR}/tools/tests/diagnostics_test.c
+    ${RT}/diagnostics.c
+    ${RT}/log_file.c
+    ${RT}/save_host.c
+    ${RT}/save_store.c
+    ${RT}/settings_path.c
+    ${RT}/platform.c)
+  target_include_directories(mga_diagnostics_tests PRIVATE
+    "${PSP_RECOMP_DIR}/third_party/stb")
+  foreach(test_name IN ITEMS input_bind diagnostics)
+    set(test_target mga_${test_name}_tests)
+    target_include_directories(${test_target} PRIVATE "${RT}")
+    target_compile_definitions(${test_target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(${test_target} PRIVATE ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+    if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+      target_compile_options(${test_target} PRIVATE /W3)
+    else()
+      target_compile_options(${test_target} PRIVATE -Wall -Wextra)
+    endif()
+    if(NOT WIN32)
+      find_package(Threads REQUIRED)
+      target_link_libraries(${test_target} PRIVATE m Threads::Threads)
+    endif()
+    if(MGA_SANITIZER_FLAGS)
+      target_link_options(${test_target} PRIVATE ${MGA_SANITIZER_FLAGS})
+    endif()
+    add_test(NAME mga_${test_name} COMMAND ${test_target})
+  endforeach()
 
   add_executable(mga_graphics_config_tests EXCLUDE_FROM_ALL
     ${PSP_RECOMP_DIR}/tools/tests/graphics_config_test.c
