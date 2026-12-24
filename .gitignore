@@ -17,6 +17,7 @@
 # Generated recompilation and native build output.
 /build/
 /out/
+/dist/
 /gen/
 /memstick/
 /dispatch_dump.bin

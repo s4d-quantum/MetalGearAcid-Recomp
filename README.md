@@ -52,6 +52,8 @@ The legacy `kzl` branch remains available for compatibility.
 
 ## Requirements
 
+These are for Windows. On Linux, go to [Linux](#linux).
+
 - Windows 10/11 x64
 - Git with submodule support (not needed for a release zip)
 - Python 3.11 or newer (setup can install it with winget)
@@ -381,6 +383,80 @@ isolated PPSSPP/native memstick roots with `tools\mga\memstick.py`; see
 [REPRODUCTION.md](docs/REPRODUCTION.md). The front-end acceptance command
 validates exact menu frames, input edges, the overlay route, fallback set, and
 real-time XAudio2 output.
+
+## Linux
+
+You need your own disc image of the USA version (`.iso`, `.cso` or `.chd`), Python 3.11 or newer, about
+5 GB of free disk space, and a graphics card with Vulkan. The first build takes a while.
+
+### Install the tools
+
+On Ubuntu, Debian and Mint:
+
+```bash
+sudo apt install -y git cmake ninja-build clang gcc g++ lld pkg-config \
+  glslang-tools libvulkan-dev vulkan-tools \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+  libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libgl1-mesa-dev \
+  libpulse-dev libpipewire-0.3-dev libasound2-dev libudev-dev libdbus-1-dev
+```
+
+### Get the source code
+
+```bash
+git clone --recurse-submodules --branch linux-port \
+  https://github.com/s4d-quantum/MetalGearAcid-Recomp.git
+cd MetalGearAcid-Recomp
+```
+
+### Build and play
+
+```bash
+tools/package/linux_local_bundle.sh --iso "/path/to/your disc.iso" --install
+```
+
+This checks your disc, builds the game, and puts it in the folder `dist/mga-remaster`. `--install` also adds
+**Metal Gear Acid** to your applications menu, with the icon from your disc. The first build downloads
+SDL3 and Dear ImGui.
+
+Start the game from the menu, or with `dist/mga-remaster/run.sh`. You can add options, such as
+`--fullscreen` or `--turn-speed 4`. `run.sh --help` lists some.
+
+**Keep the folder to yourself.** It holds program code made from the game, so you may not share it, upload
+it or give it away. To let a friend play, send them to this page. They need their own disc.
+
+### Good to know
+
+- The game reads your disc image each time it starts. The folder only remembers where the image is.
+  If you move the image, start the game once with `run.sh --game "/new/path.iso"`, or write the new path into
+  `dist/mga-remaster/disc-path.txt`.
+- `--copy-disc` puts a copy of the image (192 MB) in the folder. It stays there when you make the folder again.
+- You can move the folder. Then add it to the menu again:
+  `tools/package/linux_local_bundle.sh --no-build --output "/new/folder" --install`.
+- After an update, run the same command again. It replaces the old folder in one step. It never replaces a folder
+  it did not make, or one you put your own files in.
+- To remove the game from the menu, use `tools/package/linux_local_bundle.sh --uninstall`. The game folder and
+  your saves stay.
+- `--appimage` also makes one AppImage file. You must have `appimagetool` already; the script does not
+  download it. Do not share the AppImage either.
+- `tools/package/linux_local_bundle.sh --help` lists every option.
+
+### Where your files are
+
+Settings, saves and logs are not in the game folder, so it is safe to make that folder again.
+
+| What | Where |
+|---|---|
+| Settings | `~/.local/share/mga-remaster/graphics.ini` and `input.ini` |
+| Saves | `~/.local/share/mga-remaster/ms0/PSP/SAVEDATA/` |
+| Older versions of your saves | `~/.local/share/mga-remaster/save-backups/` |
+| Log of the last start | `~/.local/share/mga-remaster/logs/mga.log` |
+
+`run.sh --data-dir <folder>` keeps all of them in another folder; the saves are then in
+`memstick/PSP/SAVEDATA/` there. If you set `XDG_DATA_HOME`, it replaces `~/.local/share`.
+
+If the game does not start, look at the end of the log. Started from the menu, the game shows a message when
+something goes wrong.
 
 ## License
 
