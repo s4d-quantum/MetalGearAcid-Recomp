@@ -953,6 +953,22 @@ if(BUILD_TESTING)
     target_compile_features(mga_texture_scaler_tests PRIVATE cxx_std_17)
     target_compile_options(mga_texture_scaler_tests PRIVATE ${MGA_FP_FLAGS})
     add_test(NAME mga_texture_scaler COMMAND mga_texture_scaler_tests)
+
+    # Shader state choice, presentation layout and the regions copied for draws that read the target.
+    add_executable(mga_vulkan_state_tests EXCLUDE_FROM_ALL
+      ${PSP_RECOMP_DIR}/tools/tests/vulkan_shader_state_test.c
+      ${RT}/gpu_sdl3vk/present_layout.c
+      ${RT}/gpu_sdl3vk/shader_state.c)
+    target_include_directories(mga_vulkan_state_tests PRIVATE "${RT}")
+    target_compile_options(mga_vulkan_state_tests PRIVATE
+      ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+    if(MGA_SANITIZER_FLAGS)
+      target_link_options(mga_vulkan_state_tests PRIVATE ${MGA_SANITIZER_FLAGS})
+    endif()
+    if(NOT WIN32)
+      target_link_libraries(mga_vulkan_state_tests PRIVATE m)
+    endif()
+    add_test(NAME mga_vulkan_state COMMAND mga_vulkan_state_tests)
   endif()
 
   add_executable(mga_interp_tests EXCLUDE_FROM_ALL
