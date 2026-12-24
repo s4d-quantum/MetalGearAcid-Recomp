@@ -77,7 +77,7 @@ match = "center"
 # Gameplay widgets, by the name of the layout that draws them (tools/mga/ui_widgets.c). Each one moves
 # in one piece, wherever the game has put it. fullscreen_fx above still takes their full-screen quads.
 #
-# These two hang on a unit or cell of the 3D scene: HUD-sized, pinned to its projected position.
+# The first two rules hang on a unit or cell of the 3D scene: HUD-sized, pinned to its projected position.
 [[region]]
 id = "panel_on_unit"
 screen_id = "gameplay"
@@ -90,7 +90,7 @@ match = "any"
 [[region]]
 id = "on_world_point"
 screen_id = "gameplay"
-widget = "lay_posture,popup"
+widget = "lay_posture,lay_enehelp,popup,callout"
 anchor = "CM"
 scale_mode = "world_anchor"
 layer = "ui"
@@ -150,6 +150,17 @@ screen_id = "gameplay"
 widget = "node_7fff"
 rect = [0, 100, 150, 165]
 anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+# "Not possible" and the like, over the button prompt lay_centerbtn.
+[[region]]
+id = "center_message"
+screen_id = "gameplay"
+widget = "node_7fff"
+rect = [160, 60, 320, 200]
+anchor = "CM"
 scale_mode = "auto"
 layer = "ui"
 match = "center"
@@ -277,6 +288,16 @@ match = "any"
 id = "gameplay_dialog"
 screen_id = "gameplay"
 widget = "lay_codec,mission_st_chg,node_7f"
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# Windows of their own: the mission result and its new cards, a question, the details of a card.
+[[region]]
+id = "gameplay_window"
+screen_id = "gameplay"
+widget = "mission_comp,maru_eff,lay_result,lay_cdget,lay_msgwin,lay_cddtl,node_fd,lay_centerbtn"
 anchor = "CM"
 scale_mode = "auto"
 layer = "ui"

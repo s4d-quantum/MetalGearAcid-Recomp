@@ -2,6 +2,7 @@
 #include "ui_layout.h"
 
 #include <stdio.h>
+#include <string.h>
 
 /* Tells the UI layer which 2D widget each part of the display list belongs to (P1.3-T11).
  * Object layouts and evidence: docs/re/ui_layout.md in the acid-remix repo. */
@@ -15,6 +16,21 @@
 #define WIDGET_COMMANDS 0x7cu
 #define PANEL_WIDGET 0x40u
 #define PANEL_LIFE_BAR 0xa8u
+
+#define WIDGET_ELEMENT_COUNT 0x3cu
+#define WIDGET_ELEMENTS 0x48u /* -> pointers; the first element is number 1 */
+#define ELEMENT_NAME 0x0cu
+#define ELEMENT_POSITION 0x3cu /* s16 x, y, in 1/16 pixel */
+#define ENEMY_SIGN_ROOT 0x2a4634u /* the element of lay_enehelp that sits on the enemy */
+
+/* A callout: up to CALLOUT_LINES texts, each with a backing and a strip of glyphs. */
+#define CALLOUT_LINE_COUNT 0x40u
+#define CALLOUT_LINE_FIRST 0x60u
+#define CALLOUT_LINE_STRIDE 0x48u
+#define TEXT_GLYPHS 0x40u
+#define TEXT_BACKING_NODE 0x48u
+#define GLYPHS_BUFFER 0x40u
+#define BUFFER_NODE 0x90u /* the node itself, not a pointer to it */
 
 /* FNV-1a 64 of the 56-byte header of each .la2 layout, which the game keeps unchanged in RAM. */
 enum { LAYOUT_HEADER_SIZE = 0x38 };
@@ -84,6 +100,17 @@ typedef struct Font {
 static Font s_font_a = {.priority = 0x7fffu}, s_font_b = {.priority = 0x6cu};
 static float s_popup_x, s_popup_y;
 
+/* The nodes of the notices that follow a unit. The notices at the screen edge use the same kind of
+ * node with the same priorities. */
+typedef struct Callout {
+    uint32_t node;
+    float x, y; /* the world point */
+} Callout;
+
+enum { MAX_CALLOUTS = 32, CALLOUT_LINES = 8 };
+static Callout s_callouts[MAX_CALLOUTS];
+static int s_callout_count;
+
 static float bits_to_float(uint32_t bits) {
     union { uint32_t u; float f; } value = {bits};
     return value.f;
@@ -114,6 +141,37 @@ void sr_mga_ui_widget_update_hook(CpuState *s) {
     (void)find_widget(s->r[4]);
 }
 
+/* The object behind a handle {salt << 28 | address >> 4, serial}, or 0. */
+static uint32_t object_at(uint32_t handle_address, uint32_t size) {
+    uint32_t handle, object;
+    if (!sr_inrange(handle_address) || !sr_inrange(handle_address + 7u)) return 0u;
+    handle = MEM_R32(handle_address);
+    object = handle << 4;
+    if (!object || !sr_inrange(object) || !sr_inrange(object + size - 1u) ||
+        MEM_R32(object + 0x18u) != handle ||
+        MEM_R32(object + 0x1cu) != MEM_R32(handle_address + 4u))
+        return 0u;
+    return object;
+}
+
+/* The sign over an enemy that calls for help. Stage code places it, at an address that differs from
+ * stage to stage, so its place is read from the layout: one element has the projected point. */
+static int enemy_sign_point(uint32_t widget, float *x, float *y) {
+    uint32_t count = MEM_R32(widget + WIDGET_ELEMENT_COUNT);
+    uint32_t elements = MEM_R32(widget + WIDGET_ELEMENTS);
+    for (uint32_t i = 1; i <= count && i < 64u; i++) {
+        uint32_t element;
+        if (!sr_inrange(elements + i * 4u) || !sr_inrange(elements + i * 4u + 3u)) return 0;
+        element = MEM_R32(elements + i * 4u);
+        if (!sr_inrange(element) || !sr_inrange(element + ELEMENT_POSITION + 3u)) continue;
+        if ((MEM_R32(element + ELEMENT_NAME) & 0xffffffu) != ENEMY_SIGN_ROOT) continue;
+        *x = (float)(int16_t)MEM_R16(element + ELEMENT_POSITION) / 16.0f;
+        *y = (float)(int16_t)MEM_R16(element + ELEMENT_POSITION + 2u) / 16.0f;
+        return 1;
+    }
+    return 0;
+}
+
 /* mgp_main:0x08887d90, before a node's 2D commands are drawn. $4 = commands, $16 = node. */
 void sr_mga_ui_node_begin_hook(CpuState *s) {
     uint32_t commands = s->r[4], node = s->r[16];
@@ -134,6 +192,15 @@ void sr_mga_ui_node_begin_hook(CpuState *s) {
         tag.has_anchor = widget->has_anchor;
         tag.anchor_x = widget->x;
         tag.anchor_y = widget->y;
+        if (name && !strcmp(name, "lay_enehelp"))
+            tag.has_anchor = enemy_sign_point(widget->address, &tag.anchor_x, &tag.anchor_y);
+    }
+    for (int i = 0; i < s_callout_count && !name; i++) {
+        if (s_callouts[i].node != node) continue;
+        name = "callout";
+        tag.has_anchor = 1;
+        tag.anchor_x = s_callouts[i].x;
+        tag.anchor_y = s_callouts[i].y;
     }
     /* Nodes without a layout are told apart by their drawing order. */
     priority = MEM_R32(node + NODE_PRIORITY) >> 16 & 0xffffu;
@@ -154,6 +221,31 @@ void sr_mga_ui_node_begin_hook(CpuState *s) {
 void sr_mga_ui_text_reset_hook(CpuState *s) {
     (void)s;
     s_font_a.count = s_font_b.count = 0;
+    s_callout_count = 0;
+}
+
+static void note_callout(uint32_t node, float x, float y) {
+    if (node && s_callout_count < MAX_CALLOUTS) s_callouts[s_callout_count++] = (Callout){node, x, y};
+}
+
+/* mgp_main:0x08861d08: a callout has projected its world point. $17 = callout, sp+0/4 = x, y. */
+void sr_mga_ui_callout_hook(CpuState *s) {
+    uint32_t callout = s->r[17], sp = s->r[29], lines;
+    float x = bits_to_float(MEM_R32(sp)), y = bits_to_float(MEM_R32(sp + 4u));
+    if (!sr_inrange(callout) ||
+        !sr_inrange(callout + CALLOUT_LINE_FIRST + CALLOUT_LINES * CALLOUT_LINE_STRIDE - 1u))
+        return;
+    lines = MEM_R32(callout + CALLOUT_LINE_COUNT);
+    for (uint32_t i = 0; i < lines && i < CALLOUT_LINES; i++) {
+        uint32_t text = object_at(callout + CALLOUT_LINE_FIRST + i * CALLOUT_LINE_STRIDE,
+                                  TEXT_BACKING_NODE + 4u);
+        uint32_t glyphs, buffer;
+        if (!text) continue;
+        note_callout(MEM_R32(text + TEXT_BACKING_NODE), x, y);
+        glyphs = object_at(text + TEXT_GLYPHS, GLYPHS_BUFFER + 4u);
+        buffer = glyphs ? MEM_R32(glyphs + GLYPHS_BUFFER) : 0u;
+        if (buffer) note_callout(buffer + BUFFER_NODE, x, y);
+    }
 }
 
 /* mgp_main:0x08844724: a popup has projected its world point. sp+0/4 = x, y. */
@@ -214,17 +306,13 @@ static void set_anchor(uint32_t address, float x, float y) {
 
 /* mgp_main:0x0885e668: a unit panel has projected its unit. $17 = panel, sp+0/4 = x, y. */
 void sr_mga_ui_unit_panel_hook(CpuState *s) {
-    uint32_t panel = s->r[17], sp = s->r[29], handle, life;
+    uint32_t panel = s->r[17], sp = s->r[29], life;
     float x = bits_to_float(MEM_R32(sp)), y = bits_to_float(MEM_R32(sp + 4u));
     if (!sr_inrange(panel) || !sr_inrange(panel + PANEL_LIFE_BAR + 7u)) return;
     set_anchor(MEM_R32(panel + PANEL_WIDGET), x, y);
-    /* Its life bar is a separate object, held by a handle: {salt << 28 | address >> 4, serial}. */
-    handle = MEM_R32(panel + PANEL_LIFE_BAR);
-    life = handle << 4;
-    if (life && sr_inrange(life) && sr_inrange(life + PANEL_WIDGET + 3u) &&
-        MEM_R32(life + 0x18u) == handle &&
-        MEM_R32(life + 0x1cu) == MEM_R32(panel + PANEL_LIFE_BAR + 4u))
-        set_anchor(MEM_R32(life + PANEL_WIDGET), x, y);
+    /* Its life bar is a separate object. */
+    life = object_at(panel + PANEL_LIFE_BAR, PANEL_WIDGET + 4u);
+    if (life) set_anchor(MEM_R32(life + PANEL_WIDGET), x, y);
 }
 
 /* mgp_main:0x0885dc58: the stance list has its place, (24, -10) from the cell marker it hangs
