@@ -1536,6 +1536,35 @@ Results recorded before this change can differ for the same reason.
 `config/mga_frontend_fallbacks.toml` is now empty: a front-end run with any
 fallback fails.
 
+### MGA-F-066 - 2D draws above 1x sampled one texel past their texture
+
+Above 1x internal resolution Vulkan drew small grey marks beside text, for
+example right of the PACK column in the deck editor's list. Software and 1x
+did not.
+
+The line is a 1:1 quad of 224x16 pixels with `u` from 0 to 224 and the linear
+filter. Its texture is declared 256 wide, but its rows are 224 texels long, so
+texel 224 is the first texel of the next row. At 480x272 each sample is a
+texel's centre and reads that texel only. At 2x the last sample is at 223.75
+and takes a quarter of texel 224.
+
+The Vulkan backend now limits the samples of filtered 2D draws to the range
+the draw covers at 480x272 (`gpu_sdl3vk/uv_limits.h`). For replaced or
+upscaled textures the limit is half of one of their own, smaller texels.
+
+The `integer` UI scale mode had the same marks from another cause, also at 1x:
+it replaces the linear filter by nearest, whose half-texel rounding moved
+triangles by half a texel. Text drawn that way was also too heavy.
+
+Checked against software on 18 stages, one frame per 200 presents, at 2x: of
+6,143 pixels that the limits change by more than 8 of 255, 3,973 are closer to
+software and 801 are farther. The farther ones looked at are rounding steps of the 5-bit
+target or the averaging of samples inside HUD digits. Output at 1x is
+unchanged, and 6,000 menu presents take the same time with and without limits.
+
+The D3D12 backend computes its coordinates the same way and probably has the
+same fault. It was not run.
+
 ## Ranked improvement opportunities
 
 | Rank | Priority | Opportunity | Evidence | Confidence | Disposition |
