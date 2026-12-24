@@ -2,14 +2,20 @@
 """Generate C and a relocated image for Metal Gear Acid's main PRX."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import glob
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tomllib
 
+from overlay_link import linked_words
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "external" / "psp-recomp" / "tools"))
+import prxload  # noqa: E402
 
 
 def parse_args(argv):
@@ -43,6 +49,108 @@ def run(command, **kwargs):
     return subprocess.run(command, check=False, **kwargs)
 
 
+def write_linked_words(prx_path, base, config, output):
+    """What the game's own linker does to a stage overlay after loading it."""
+    prx = prxload.Prx(str(prx_path), base)
+    prx.relocate()
+    words = linked_words(
+        prx,
+        prx_path.with_suffix(".rlc").read_bytes(),
+        config["module"]["link_bases"],
+    )
+    output.write_text(
+        "".join(f"0x{a:08x} 0x{w:08x}\n" for a, w in sorted(words.items())),
+        encoding="ascii",
+    )
+
+
+def generate_module(args, config, toolkit, native):
+    """Generates one runtime module. Returns a process exit code."""
+    modules_root = args.out.parent / "modules"
+    module_id = native["id"]
+    prefix = native["prefix"]
+    native_prx = ROOT / "build" / "mga" / "disc" / native["file"]
+    if not native_prx.exists():
+        print(
+            f"missing {native_prx}; run extraction first",
+            file=sys.stderr,
+        )
+        return 1
+    native_sha1 = hashlib.sha1(native_prx.read_bytes()).hexdigest()
+    if native_sha1 != native["sha1"]:
+        print(
+            f"{native_prx}: SHA-1 {native_sha1} != "
+            f"{native['sha1']}",
+            file=sys.stderr,
+        )
+        return 1
+    native_out = modules_root / module_id
+    native_out.mkdir(parents=True, exist_ok=True)
+    for pattern in (
+        f"{prefix}_[0-9][0-9][0-9].c",
+        f"{prefix}_hot_[0-9][0-9][0-9].c",
+        f"{prefix}_cold_[0-9][0-9][0-9].c",
+    ):
+        for path in glob.glob(str(native_out / pattern)):
+            Path(path).unlink()
+    native_stubs = native_out / "stubs.txt"
+    native_stubs.unlink(missing_ok=True)
+    native_log = native_out / "codegen.log"
+    native_command = [
+        sys.executable,
+        toolkit / "codegen.py",
+        native_prx,
+        native_out / f"{prefix}.c",
+        f"--base={native['base']:#x}",
+        f"--symbol-prefix={prefix}",
+    ]
+    if not args.single:
+        native_command.append("--split")
+    if native.get("runtime_jal", False):
+        native_command.append("--runtime-jal")
+    if native.get("verify_runtime_code", False):
+        native_command.append("--verify-runtime-code")
+    if native.get("relocatable", False):
+        native_command.append("--relocatable")
+    if native.get("linked", False):
+        words = native_out / "linked_words.txt"
+        write_linked_words(native_prx, native["base"], config, words)
+        native_command.append(f"--linked-words={words}")
+    with native_log.open("w", encoding="utf-8") as log:
+        result = run(native_command, stderr=log)
+    if result.returncode:
+        print(native_log.read_text(encoding="utf-8"), file=sys.stderr)
+        return result.returncode
+    if native_stubs.exists():
+        print(
+            f"ERROR: {module_id} emitted trapping stubs; "
+            f"see {native_stubs}",
+            file=sys.stderr,
+        )
+        return 1
+    for command in (
+        [
+            sys.executable,
+            toolkit / "imports.py",
+            native_prx,
+            f"{native['base']:#x}",
+            f"--toml={native_out / f'{prefix}_imports.toml'}",
+        ],
+        [
+            sys.executable,
+            toolkit / "analyze.py",
+            native_prx,
+            f"--base={native['base']:#x}",
+            f"--toml={native_out / f'{prefix}_functions.toml'}",
+            "--quiet",
+        ],
+    ):
+        result = run(command)
+        if result.returncode:
+            return result.returncode
+    return 0
+
+
 def main(argv):
     args = parse_args(argv)
     with (ROOT / "config" / "mga.toml").open("rb") as stream:
@@ -56,7 +164,6 @@ def main(argv):
         )
         return 1
 
-    modules_root = args.out.parent / "modules"
     selected_modules = list(config.get("native_module", []))
     if args.module:
         requested = set(args.module)
@@ -151,83 +258,12 @@ def main(argv):
         if args.main_only:
             return 0
 
-    for native in selected_modules:
-        module_id = native["id"]
-        prefix = native["prefix"]
-        native_prx = ROOT / "build" / "mga" / "disc" / native["file"]
-        if not native_prx.exists():
-            print(
-                f"missing {native_prx}; run extraction first",
-                file=sys.stderr,
-            )
-            return 1
-        native_sha1 = hashlib.sha1(native_prx.read_bytes()).hexdigest()
-        if native_sha1 != native["sha1"]:
-            print(
-                f"{native_prx}: SHA-1 {native_sha1} != "
-                f"{native['sha1']}",
-                file=sys.stderr,
-            )
-            return 1
-        native_out = modules_root / module_id
-        native_out.mkdir(parents=True, exist_ok=True)
-        for pattern in (
-            f"{prefix}_[0-9][0-9][0-9].c",
-            f"{prefix}_hot_[0-9][0-9][0-9].c",
-            f"{prefix}_cold_[0-9][0-9][0-9].c",
-        ):
-            for path in glob.glob(str(native_out / pattern)):
-                Path(path).unlink()
-        native_stubs = native_out / "stubs.txt"
-        native_stubs.unlink(missing_ok=True)
-        native_log = native_out / "codegen.log"
-        native_command = [
-            sys.executable,
-            toolkit / "codegen.py",
-            native_prx,
-            native_out / f"{prefix}.c",
-            f"--base={native['base']:#x}",
-            f"--symbol-prefix={prefix}",
-        ]
-        if not args.single:
-            native_command.append("--split")
-        if native.get("runtime_jal", False):
-            native_command.append("--runtime-jal")
-        if native.get("verify_runtime_code", False):
-            native_command.append("--verify-runtime-code")
-        with native_log.open("w", encoding="utf-8") as log:
-            result = run(native_command, stderr=log)
-        if result.returncode:
-            print(native_log.read_text(encoding="utf-8"), file=sys.stderr)
-            return result.returncode
-        if native_stubs.exists():
-            print(
-                f"ERROR: {module_id} emitted trapping stubs; "
-                f"see {native_stubs}",
-                file=sys.stderr,
-            )
-            return 1
-        for command in (
-            [
-                sys.executable,
-                toolkit / "imports.py",
-                native_prx,
-                f"{native['base']:#x}",
-                f"--toml={native_out / f'{prefix}_imports.toml'}",
-            ],
-            [
-                sys.executable,
-                toolkit / "analyze.py",
-                native_prx,
-                f"--base={native['base']:#x}",
-                f"--toml={native_out / f'{prefix}_functions.toml'}",
-                "--quiet",
-            ],
-        ):
-            result = run(command)
-            if result.returncode:
-                return result.returncode
-    return 0
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        results = pool.map(
+            lambda native: generate_module(args, config, toolkit, native),
+            selected_modules,
+        )
+        return next((code for code in results if code), 0)
 
 
 if __name__ == "__main__":

@@ -94,7 +94,10 @@ Generated files include:
 - `build/mga/gen/mga_functions.toml`;
 - split `mga_recomp_*.c` translation units; and
 - `mga_recomp_register.c`, including guest-image import patches; and
-- prefixed generated modules under `build/mga/modules/<id>/`.
+- prefixed generated modules under `build/mga/modules/<id>/`. Stage overlays
+  are linked with their `<stage>.rlc` first and work at any load address.
+  Folders that end in `_hi`, `kjnet_com`, and `kjnet_lobby` are left over from
+  older versions and can be deleted.
 
 ## 3. Build
 
@@ -511,8 +514,8 @@ The checker requires:
 - LOAD GAME selected at present 3120;
 - NEW GAME reselected at present 3240;
 - title fade after CIRCLE at present 3360;
-- exactly the 56 reviewed module-qualified targets in
-  `config/mga_frontend_fallbacks.toml`;
+- no interpreted function (`config/mga_frontend_fallbacks.toml` is empty, see
+  MGA-F-065);
 - zero unimplemented HLEs, host crashes, watchdogs, interpreter stops, and
   permissive fallbacks;
 - XAudio2 at 44.1 kHz stereo, at least one second played, a nonempty device
@@ -973,7 +976,8 @@ ctest --test-dir out\build\clang-cl `
 
 The test covers sorted lookup, large tables, concurrent non-overlapping
 tables, collision rejection, idempotent activation, deactivation, and
-sequential reuse of `0x09b43c00` by two overlays.
+sequential reuse of `0x09b43c00` by two overlays, and relocatable tables that
+are activated at another base, notice changed code, and return to native.
 
 ### Window FPS counter
 
@@ -1087,6 +1091,7 @@ D3D12 preset:    8/8 tests passed
 | `SR_TRACE_RAM=path` | Write protected RAM when a bounded trace completes |
 | `SR_WATCHDOG_RAM=1` | Local RAM dump on the first no-frame watchdog |
 | `SR_INTERP_MAX_STEPS=N` | Override interpreter call budget |
+| `SR_TIMESLICE=N` | Scheduler yields per thread turn (default 20000); a huge value makes native and interpreted runs comparable |
 | `PSP_VFPU_TABLES=path` | Override VFPU table directory |
 | `SR_FONTDIR=path` | Override PGF font directory |
 

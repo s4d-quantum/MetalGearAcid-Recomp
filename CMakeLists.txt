@@ -226,10 +226,7 @@ if(NOT MGA_RUNTIME_ONLY)
   mga_add_native_module(mga_kjfs kjfs mga_kjfs)
   mga_add_native_module(mga_zlib zlib mga_zlib)
   mga_add_native_module(mga_sound sound mga_sound)
-  mga_add_native_module(mga_kjnet_com kjnet_com mga_kjnet_com)
-  mga_add_native_module(mga_kjnet_com_hi kjnet_com_hi mga_kjnet_com_hi)
-  mga_add_native_module(mga_kjnet_lobby kjnet_lobby mga_kjnet_lobby)
-  mga_add_native_module(mga_kjnet_lobby_hi kjnet_lobby_hi mga_kjnet_lobby_hi)
+  mga_add_native_module(mga_kjnet kjnet mga_kjnet)
   mga_add_native_module(
     mga_stage_init stage_init mga_stage_init)
   mga_add_native_module(
@@ -247,35 +244,19 @@ if(NOT MGA_RUNTIME_ONLY)
   mga_add_native_module(
     mga_stage_a01 stage_a01 mga_stage_a01)
   mga_add_native_module(
-    mga_stage_a01_hi stage_a01_hi mga_stage_a01_hi)
-  mga_add_native_module(
     mga_stage_a02 stage_a02 mga_stage_a02)
-  mga_add_native_module(
-    mga_stage_a02_hi stage_a02_hi mga_stage_a02_hi)
   mga_add_native_module(
     mga_stage_a03 stage_a03 mga_stage_a03)
   mga_add_native_module(
-    mga_stage_a03_hi stage_a03_hi mga_stage_a03_hi)
-  mga_add_native_module(
     mga_stage_com stage_com mga_stage_com)
-  mga_add_native_module(
-    mga_stage_com_hi stage_com_hi mga_stage_com_hi)
   mga_add_native_module(
     mga_stage_ending stage_ending mga_stage_ending)
   mga_add_native_module(
-    mga_stage_ending_hi stage_ending_hi mga_stage_ending_hi)
-  mga_add_native_module(
     mga_stage_epilogue stage_epilogue mga_stage_epilogue)
-  mga_add_native_module(
-    mga_stage_epilogue_hi stage_epilogue_hi mga_stage_epilogue_hi)
   mga_add_native_module(
     mga_stage_lastsave stage_lastsave mga_stage_lastsave)
   mga_add_native_module(
-    mga_stage_lastsave_hi stage_lastsave_hi mga_stage_lastsave_hi)
-  mga_add_native_module(
     mga_stage_lobby stage_lobby mga_stage_lobby)
-  mga_add_native_module(
-    mga_stage_lobby_hi stage_lobby_hi mga_stage_lobby_hi)
   mga_add_native_module(
     mga_stage_st02a stage_st02a mga_stage_st02a)
   mga_add_native_module(
@@ -288,8 +269,6 @@ if(NOT MGA_RUNTIME_ONLY)
     mga_stage_st04 stage_st04 mga_stage_st04)
   mga_add_native_module(
     mga_stage_st05_demo stage_st05_demo mga_stage_st05_demo)
-  mga_add_native_module(
-    mga_stage_st05_demo_hi stage_st05_demo_hi mga_stage_st05_demo_hi)
   mga_add_native_module(
     mga_stage_st05b stage_st05b mga_stage_st05b)
   mga_add_native_module(
@@ -309,8 +288,6 @@ if(NOT MGA_RUNTIME_ONLY)
   mga_add_native_module(
     mga_stage_st09f1_demo stage_st09f1_demo mga_stage_st09f1_demo)
   mga_add_native_module(
-    mga_stage_st09f1_demo_hi stage_st09f1_demo_hi mga_stage_st09f1_demo_hi)
-  mga_add_native_module(
     mga_stage_st09f2 stage_st09f2 mga_stage_st09f2)
   mga_add_native_module(
     mga_stage_st09f3 stage_st09f3 mga_stage_st09f3)
@@ -322,8 +299,6 @@ if(NOT MGA_RUNTIME_ONLY)
     mga_stage_st09f6 stage_st09f6 mga_stage_st09f6)
   mga_add_native_module(
     mga_stage_st09f6_demo stage_st09f6_demo mga_stage_st09f6_demo)
-  mga_add_native_module(
-    mga_stage_st09f6_demo_hi stage_st09f6_demo_hi mga_stage_st09f6_demo_hi)
   mga_add_native_module(
     mga_stage_st10 stage_st10 mga_stage_st10)
   mga_add_native_module(
@@ -340,8 +315,6 @@ if(NOT MGA_RUNTIME_ONLY)
     mga_stage_st11f6 stage_st11f6 mga_stage_st11f6)
   mga_add_native_module(
     mga_stage_suspsave stage_suspsave mga_stage_suspsave)
-  mga_add_native_module(
-    mga_stage_suspsave_hi stage_suspsave_hi mga_stage_suspsave_hi)
 endif()
 
 set(RT "${PSP_RECOMP_DIR}/src/rt")
@@ -631,7 +604,7 @@ if(CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
 endif()
 target_link_libraries(mga_driver PRIVATE
   mga_game mga_kjfs mga_zlib mga_sound
-  mga_kjnet_com mga_kjnet_com_hi mga_kjnet_lobby mga_kjnet_lobby_hi
+  mga_kjnet
   mga_stage_init mga_stage_title
   mga_stage_prologue mga_stage_st00 mga_stage_st01
   mga_stage_pic_story_st00 mga_stage_intermission
@@ -648,18 +621,6 @@ target_link_libraries(mga_driver PRIVATE
   mga_stage_st11f1 mga_stage_st11f2 mga_stage_st11f3
   mga_stage_st11f4 mga_stage_st11f5 mga_stage_st11f6
   mga_stage_suspsave
-  mga_stage_a01_hi
-  mga_stage_a02_hi
-  mga_stage_a03_hi
-  mga_stage_com_hi
-  mga_stage_lobby_hi
-  mga_stage_ending_hi
-  mga_stage_epilogue_hi
-  mga_stage_lastsave_hi
-  mga_stage_suspsave_hi
-  mga_stage_st05_demo_hi
-  mga_stage_st09f1_demo_hi
-  mga_stage_st09f6_demo_hi
   mga_at3 mga_savedata_crypto)
 if(WIN32)
   target_link_libraries(mga_driver PRIVATE

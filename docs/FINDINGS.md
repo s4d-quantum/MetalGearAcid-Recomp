@@ -813,7 +813,7 @@ sets. Both `fallback_report.py` and `frontend_acceptance.py` fail on a missing
 or unexpected target. Three consecutive runs matched all 56 entries and the
 four established frame hashes exactly. The earlier exact 266-target set was
 reduced by MGA-F-057's runtime-JAL-aware verification, not by relaxing the
-allowlist.
+allowlist. MGA-F-065 later reduced it to zero.
 
 ### MGA-F-041 - Native services materially reduce front-end cost
 
@@ -1457,7 +1457,8 @@ unexpected base. It now selects the policy entry for the actual base (one
 path/SHA-1 may list several bases) and otherwise logs
 `no native table for mgp_stage at 0x...; running interpreted` and loads the
 module through the interpreter. A wrong base therefore costs only speed, and
-the log line gives the base to add.
+the log line gives the base to add. MGA-F-065 replaced these per-base tables
+with one table that works at every base.
 
 ### MGA-F-064 - `-Oz` cuts generated code by 43% without a slowdown
 
@@ -1481,6 +1482,60 @@ are byte-identical between the two builds. The `/O1` and `-Oz` timings come
 from separate builds and sessions, so treat the speedup as approximate; the
 smaller code plausibly helps instruction-cache behavior.
 
+### MGA-F-065 - One native table per overlay, at any address, and no fallbacks
+
+Two things still sent stage code to the interpreter:
+
+1. **The game's own link step.** After a stage is loaded the main program
+   patches it with `<stage>.rlc` (MGA-F-057 covers the changed `jal` targets).
+   It also rewrites the address halves of `lui`/`addiu`/load/store
+   instructions that reach the main program's data. Those functions no longer
+   equalled the generated code, so 28-78 functions per stage ran interpreted
+   in every stage: 1,629 targets over all 44 stages.
+2. **The load address.** A stage loaded at a base without a table ran
+   interpreted as a whole. This happened when `st09f1` moves on to
+   `st09f1_demo` (`0x09b53c00`) and when a suspended battle is continued
+   (`0x09b43c00`), besides the bases listed in MGA-F-063.
+
+The cost was usually below 1% of CPU time, but `st04` spent 37% of its samples
+in one interpreted loop (273 million instructions in 1,500 presents), and a
+stage that ran interpreted as a whole took 6-27% more CPU time.
+
+Both are solved when the code is generated:
+
+- `tools/mga/overlay_link.py` applies `<stage>.rlc` to the extracted overlay,
+  with the two main-program bases from `[module] link_bases`. Of 1,265,562
+  code words 83,436 are linked. The result was compared with game memory
+  after the real link step: 42 stages have no differing word, and `com` and
+  `lobby` differ only in the nine import stubs that the loader fills in.
+- `relocatable = true` generates code that adds the difference between the
+  real and the assumed base to its own addresses, and reads relocated operands
+  from the loaded instruction. One table therefore serves every base, and the
+  12 `_hi` stage tables and three of the four `kjnet` tables are gone.
+- Each function compares itself with guest memory once per code epoch (a
+  module load or unload, or a data-cache writeback) and not once per
+  instruction. A function that differs still runs in the interpreter.
+- A second copy of an overlay that is loaded while the first is resident is
+  interpreted and logged, since a table has one base at a time.
+
+| | Before | After |
+|---|---:|---:|
+| Interpreted functions, 44 stages and 9 gameplay routes | 1,629 | 0 |
+| `st04`, CPU time for 1,500 presents (Vulkan) | 5,976 ms | 3,576 ms |
+| `mga` (Linux, clang) | 205.6 MB | 122.4 MB |
+
+`st01` (3,735 to 3,850 ms) and `st09f3` (2,840 to 2,734 ms) did not change
+beyond the variation between runs.
+
+The scheduler's time slice counts guest instructions in the interpreter but
+function entries and loop edges in native code, so frames can differ between
+an interpreted and a native run. With `SR_TIMESLICE=1000000000` that influence
+is gone, and all 44 stages give identical frames and game state in both.
+Results recorded before this change can differ for the same reason.
+
+`config/mga_frontend_fallbacks.toml` is now empty: a front-end run with any
+fallback fails.
+
 ## Ranked improvement opportunities
 
 | Rank | Priority | Opportunity | Evidence | Confidence | Disposition |
@@ -1491,6 +1546,6 @@ smaller code plausibly helps instruction-cache behavior.
 | 1 | P1 | Replace serialized pipeline libraries with safe per-PSO persistence | Reusing the current disk cache removes the D3D12 device | 10/10 | Keep gated until redesigned |
 | 2 | P1 | Continue CMake/CTest integration for existing graphics/runtime tests | Relevant tests existed but were not reachable from the parent CTest surface | 9/10 | Incremental maintenance |
 | 3 | P2 | Investigate exact PSP edge coverage if later scenes require it | Current title residuals are almost exclusively hardware edge pixels | 9/10 | Defer pending broader goldens |
-| 4 | P2 | Profile the remaining front-end and STAGE01 fallback entries | The revised exact sets contain 56 and 110 targets respectively | 9/10 | Re-rank after broader gameplay |
+| - | Done | Profile the remaining front-end and STAGE01 fallback entries | The sets contained 56 and 110 targets; both are now empty | 9/10 | MGA-F-065 |
 | - | Reject | Switch all generated code to `/O2` | 0.96% median gain, below variance/action threshold | 9/10 | Keep `/O1` |
 | - | Defer | Tune VRS for the current routes | No measurable throughput or capture difference | 9/10 | Revisit on heavier scenes |

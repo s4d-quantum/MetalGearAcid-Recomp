@@ -9,6 +9,7 @@ import sys
 import tomllib
 
 from iso9660 import Iso, sha1_file
+from overlay_link import archive_member
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -110,9 +111,14 @@ def main(argv):
             if iso.read(entry, 0, 4) != b"\x7fELF":
                 encrypted_count += 1
                 continue
-            data, _ = write_entry(iso, iso_path, args.out)
+            data, destination = write_entry(iso, iso_path, args.out)
             plaintext_count += 1
             print(f"  {iso_path:<52} {len(data):>10,} plaintext")
+            if "/STAGE/" in upper_path:
+                archive = iso_path.rsplit("/", 1)[0] + "/_zar"
+                destination.with_suffix(".rlc").write_bytes(
+                    archive_member(iso.read(archive), ".rlc")
+                )
 
     if failures and not args.no_verify:
         for failure in failures:

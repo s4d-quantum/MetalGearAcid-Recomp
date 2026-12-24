@@ -27,10 +27,10 @@ Ready and blocked work is tracked internally.
   completion and post-Forest ULUS-10006 fixtures provide direct gameplay
   routes without replaying the scripted opening.
 - KJFS, ZLIB, sound, init, title, prologue, st00, and st01 activate generated
-  native dispatch tables. STAGE01 adds 1,351 generated entries. Functions
-  genuinely changed by the game's post-load overlay linker fall back with
-  module-qualified identity; runtime-JAL target changes remain native and
-  dispatch through the live guest word.
+  native dispatch tables. STAGE01 adds 1,351 generated entries. All 44 stage
+  overlays are linked when they are generated and run natively at any load
+  address, with no interpreted function in the stage and gameplay routes
+  (MGA-F-065).
 - Native conversion reduced the matched present-600 wall/CPU benchmark by
   about 45%. Pixel-exact software-renderer optimizations raise the measured
   menu/prologue route from 39.2 to 46.4 FPS, while the accepted D3D12 route
