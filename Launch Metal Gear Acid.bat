@@ -10,10 +10,12 @@ rem --game <disc> and --data-dir <folder> are read here; every other
 rem argument goes to the game unchanged.
 set "MGA_GAME="
 set "MGA_ARGS="
+set "MGA_SKIP_SETTINGS="
 :parse_args
 if "%~1"=="" goto args_done
 if /I "%~1"=="--game" goto arg_game
 if /I "%~1"=="--data-dir" goto arg_data_dir
+if /I "%~1"=="--saves" set "MGA_SKIP_SETTINGS=1"
 set MGA_ARGS=%MGA_ARGS% "%~1"
 shift
 goto parse_args
@@ -192,9 +194,14 @@ echo Settings, saves and logs: %SR_DATA_DIR%
 pushd "%MGA_ROOT%"
 
 if "%MGA_NONINTERACTIVE%"=="1" goto start_game
+if defined MGA_SKIP_SETTINGS goto start_game
 echo Opening Metal Gear Acid settings...
+rem The settings program does not start the game: that is done below, with
+rem the options given here.
+set "SR_CONFIGURE_ONLY=1"
 "%MGA_EXE%" --configure
 if errorlevel 2 goto settings_failed
+set "SR_CONFIGURE_ONLY="
 
 :start_game
 echo Starting Metal Gear Acid...
