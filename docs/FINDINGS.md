@@ -1565,6 +1565,49 @@ unchanged, and 6,000 menu presents take the same time with and without limits.
 The D3D12 backend computes its coordinates the same way and probably has the
 same fault. It was not run.
 
+### MGA-F-067 - Texture packs: no hashing for sizes the pack does not have
+
+With a pack loaded, every texture draw from RAM hashed its texture to look for
+a replacement, also when the pack was empty. The per-epoch cache did not help:
+the game flushes the texture cache before nearly every draw, so on the menu
+route all 47,329 lookups of RAM textures in 6,000 presents were full hashes.
+Only 4,632 of them found the slot of the same texture and palette again, so
+tracking guest writes would have saved little.
+
+A key contains the format and the size. `sr_texrep_resolve` now skips a texture
+when the pack has no picture of that format and size, declared or as sampled so
+far (`perf.texrep.size_skipped`). A dump still hashes everything.
+
+Process CPU per present, 3,000 menu presents on Vulkan, runs interleaved,
+minimum, against no pack:
+
+| Pack | Before | After |
+|---|---:|---:|
+| empty | +1.55% (7 runs) | +0.24% (7 runs) |
+| 4 cards | - | -0.08% (12 runs) |
+| a picture for every menu size, none matching | - | +3.01% (6 runs) |
+
+Differences of 1-2% also appear between equal runs. A sampling profile is
+clearer: hashing took 115-140 of about 3,300 samples before and none after. Part
+of that time used to come back, because the Vulkan backend hashes the same
+texture again right after and then found it in the CPU cache. A pack with many
+sizes still pays for the hash.
+
+Earlier measurements of this cost used `--checkpoint-json`. That turns on
+the UI telemetry, which hashed the texture of every 2D draw with and without a
+pack, so the baseline was too slow.
+
+The same code had a fault in widescreen: rules in `ui_layout.toml` that name a
+texture (`tex_key`) only worked with a pack or with telemetry on. In ordinary
+play `hand_cursor` and `card_preview_footer` never matched. The key is now
+computed when a rule for that stage and widget asks for one. On
+`play_turn_st01` at 21:9 the two rules match 63 draws in ordinary play (0
+before), the same draws in the same places as with telemetry.
+
+Not changed: the Vulkan backend's own `tex_hash` reads every bound texture one
+byte at a time (FNV-1a). It takes about 30% of the samples on the menu route,
+with or without a pack.
+
 ## Ranked improvement opportunities
 
 | Rank | Priority | Opportunity | Evidence | Confidence | Disposition |
