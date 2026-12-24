@@ -20,6 +20,9 @@ typedef enum MgaTurnWait {
 
 MgaTurnWait mga_turn_wait(MgaTurnReadFn read, void *context);
 
+/* A single-player battle runs and no scene or dialogue has taken over, whoever is waited for. */
+int mga_turn_in_battle(MgaTurnReadFn read, void *context);
+
 /* Registers the policy with the runtime (turn_speed_host.c). */
 void sr_mga_turn_speed_install(void);
 

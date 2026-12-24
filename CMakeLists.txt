@@ -542,6 +542,8 @@ add_executable(mga_driver
   tools/mga/mouse_control_host.c
   tools/mga/turn_speed.c
   tools/mga/turn_speed_host.c
+  tools/mga/pacing.c
+  tools/mga/pacing_host.c
   ${MGA_RUNTIME_SRCS})
 target_include_directories(mga_driver PRIVATE
   "${RT}" ${MGA_TEXREP_INCLUDES})
@@ -943,6 +945,20 @@ if(BUILD_TESTING)
     target_compile_options(mga_turn_speed_tests PRIVATE -Wall -Wextra)
   endif()
   add_test(NAME mga_turn_speed COMMAND mga_turn_speed_tests)
+
+  add_executable(mga_pacing_tests EXCLUDE_FROM_ALL
+    tools/tests/mga_pacing_test.c
+    tools/mga/pacing.c)
+  target_include_directories(mga_pacing_tests PRIVATE tools/mga)
+  target_compile_options(mga_pacing_tests PRIVATE
+    ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
+  if(MGA_SANITIZER_FLAGS)
+    target_link_options(mga_pacing_tests PRIVATE ${MGA_SANITIZER_FLAGS})
+  endif()
+  if(NOT WIN32)
+    target_link_libraries(mga_pacing_tests PRIVATE m)
+  endif()
+  add_test(NAME mga_pacing COMMAND mga_pacing_tests)
 
   if(MGA_ENABLE_D3D12 OR MGA_ENABLE_VULKAN)
     add_executable(mga_texture_scaler_tests EXCLUDE_FROM_ALL

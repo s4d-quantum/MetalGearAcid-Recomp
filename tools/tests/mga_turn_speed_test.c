@@ -146,10 +146,12 @@ static int fake_read(void *context, uint32_t address, void *out, uint32_t size) 
 
 static MgaTurnWait wait_now(void) { return mga_turn_wait(fake_read, NULL); }
 
+static int battle_now(void) { return mga_turn_in_battle(fake_read, NULL); }
+
 static void test_policy(void) {
     check("no battle", wait_now() == MGA_WAIT_PLAYER);
     put(0x089a91b8u, CTX);
-    check("no turn entry", wait_now() == MGA_WAIT_PLAYER);
+    check("no turn entry", wait_now() == MGA_WAIT_PLAYER && !battle_now());
     put(CTX + 0x68, 1);
     put(CTX + 0x270, ENTRY);
     put(CTX + 0x40, MENU2);
@@ -159,7 +161,7 @@ static void test_policy(void) {
     put(MENU + 0x50, UNIT);
     put(ENTRY + 4, UNIT);
     put(MENU + 0x124, 2);
-    check("hand", wait_now() == MGA_WAIT_PLAYER);
+    check("hand", wait_now() == MGA_WAIT_PLAYER && battle_now());
     put(MENU + 0x124, 7);
     put(MENU + 0x454, 1);
     check("stance list", wait_now() == MGA_WAIT_PLAYER);
@@ -174,15 +176,17 @@ static void test_policy(void) {
     put(CTX + 0x68, 4);
     check("between turns", wait_now() == MGA_WAIT_BETWEEN);
     put(CTX + 0x68, 6);
-    check("multiplayer steps", wait_now() == MGA_WAIT_PLAYER);
+    check("multiplayer steps", wait_now() == MGA_WAIT_PLAYER && !battle_now());
     put(CTX + 0x68, 1);
     put(UNIT + 0x5c, 1);
     check("enemy turn", wait_now() == MGA_WAIT_OTHERS);
     put(0x089c93a0u, 0x08000000u);
-    check("dialogue in an enemy turn", wait_now() == MGA_WAIT_PLAYER);
+    check("dialogue in an enemy turn", wait_now() == MGA_WAIT_PLAYER && !battle_now());
+    put(0x089c93a0u, 0x00100000u);
+    check("multiplayer", !battle_now());
     put(0x089c93a0u, 0);
     put(0x089c0dfcu, 1);
-    check("message box", wait_now() == MGA_WAIT_PLAYER);
+    check("message box", wait_now() == MGA_WAIT_PLAYER && !battle_now());
     put(0x089c0dfcu, 0);
     put(ENTRY + 4, 0x100);
     check("bad pointer", wait_now() == MGA_WAIT_PLAYER);

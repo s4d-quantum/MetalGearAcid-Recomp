@@ -51,3 +51,27 @@ handler = "sr_mga_ui_popup_b_hook"
 [[instruction_hook]]
 at = 0x08819be4
 handler = "sr_mga_ui_unit_text_hook"
+
+[[instruction_hook]]
+at = 0x0881a048
+handler = "sr_mga_pace_unit_hook"
+
+[[instruction_hook]]
+at = 0x088fb2a8
+handler = "sr_mga_pace_cutin_hook"
+
+[[instruction_hook]]
+at = 0x08861488
+handler = "sr_mga_pace_notice_hook"
+
+[[instruction_hook]]
+at = 0x08809c4c
+handler = "sr_mga_pace_camera_hook"
+
+[[instruction_hook]]
+at = 0x0882fb74
+handler = "sr_mga_pace_cost_hook"
+
+[[instruction_hook]]
+at = 0x08810708
+handler = "sr_mga_pace_turn_hook"

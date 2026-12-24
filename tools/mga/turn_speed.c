@@ -11,6 +11,8 @@
 #define MODAL_B 0x089c0dfcu
 #define MODE_NOT_PLAYING 0xfa000000u /* the game's own fast mode and its menu input respect these */
 
+#define MODE_MULTIPLAYER 0x00300000u
+
 #define CTX_MENUS 0x40u
 #define CTX_TURN_STEP 0x68u
 #define CTX_TURN_ENTRY 0x270u
@@ -60,15 +62,28 @@ static int player_acts(Reader *r, uint32_t ctx, uint32_t unit) {
     return 0;
 }
 
+/* Neither a scene nor a dialogue runs. */
+static int playing(Reader *r) {
+    return !((rd(r, MODE_FLAGS_A, 4) | rd(r, MODE_FLAGS_B, 4)) & MODE_NOT_PLAYING) &&
+           !rd(r, SCENE_WORD, 4) && !rd(r, MODAL_A, 4) && !rd(r, MODAL_B, 4);
+}
+
+int mga_turn_in_battle(MgaTurnReadFn read, void *context) {
+    Reader r = {read, context, 0};
+    uint32_t ctx = rd(&r, GAME_CTX_PTR, 4), step;
+    if (!ctx || !playing(&r) ||
+        ((rd(&r, MODE_FLAGS_A, 4) | rd(&r, MODE_FLAGS_B, 4)) & MODE_MULTIPLAYER))
+        return 0;
+    step = rd(&r, ctx + CTX_TURN_STEP, 4);
+    return rd(&r, ctx + CTX_TURN_ENTRY, 4) && step >= STEP_ACTING && step <= STEP_LAST && !r.failed;
+}
+
 MgaTurnWait mga_turn_wait(MgaTurnReadFn read, void *context) {
     Reader r = {read, context, 0};
     uint32_t ctx = rd(&r, GAME_CTX_PTR, 4), step, entry, actor;
     MgaTurnWait wait = MGA_WAIT_OTHERS;
     if (!ctx) return MGA_WAIT_PLAYER;
-    if (((rd(&r, MODE_FLAGS_A, 4) | rd(&r, MODE_FLAGS_B, 4)) & MODE_NOT_PLAYING) ||
-        rd(&r, SCENE_WORD, 4) || rd(&r, MODAL_A, 4) || rd(&r, MODAL_B, 4) ||
-        (rd(&r, ctx + CTX_FLAGS, 4) & CTX_NO_PAD))
-        return MGA_WAIT_PLAYER;
+    if (!playing(&r) || (rd(&r, ctx + CTX_FLAGS, 4) & CTX_NO_PAD)) return MGA_WAIT_PLAYER;
     step = rd(&r, ctx + CTX_TURN_STEP, 4);
     entry = rd(&r, ctx + CTX_TURN_ENTRY, 4);
     if (r.failed || !entry || step < STEP_ACTING || step > STEP_LAST) return MGA_WAIT_PLAYER;

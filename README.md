@@ -261,6 +261,22 @@ Press any button except triangle, or click, to go back to normal speed until you
 The rules and the dice do not change with the speed. If the computer is too slow to draw every frame at
 the chosen speed, frames are left out.
 
+### Action pacing
+
+Four settings shorten the parts of an action in which you only wait. Each is a factor from 1 (the
+original, default) to 4. They work in battles only and combine with the turn speed-up.
+
+| `graphics.ini` | Shortens |
+|---|---|
+| `pace_move` | Walking, for every unit |
+| `pace_cutin` | The weapon close-up and the card names that stop the game |
+| `pace_camera` | The camera's glide to whatever it follows; camera moves scripted by the game keep their speed |
+| `pace_wait` | The cost counting up, the pauses between turns, and the wait after an attack |
+
+They are also in the F1 settings overlay, or use `--pace 3` for all four and
+`--pace move=2,wait=3` for some of them. Shooting and being hit keep their speed, because the dice are
+rolled while they play.
+
 ### Graphics quality
 
 The combined build offers **Automatic**, **D3D12 hardware**,
