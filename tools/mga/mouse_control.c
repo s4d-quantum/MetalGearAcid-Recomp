@@ -20,16 +20,29 @@
 #define CAMERA0 0x089e17b0u
 
 #define MODE_PAD_BLOCK 0xba000000u
-#define UNIT_PLAYER 0x40000000u
+#define UNIT_ACTING 0x40000000u     /* it is this unit's turn */
 #define UNIT_LOCKED 0x00200000u
 
-enum { STATE_HAND = 2, STATE_MOVE = 6, STATE_FACING = 7, STATE_COMMAND = 8, STATE_ATTACK = 10 };
+enum {
+    STATE_HAND = 2,
+    STATE_EQUIP = 5,        /* equipment slot */
+    STATE_MOVE = 6,
+    STATE_FACING = 7,
+    STATE_COMMAND = 8,
+    STATE_ATTACK = 10,      /* target of a weapon */
+    STATE_DISCARD = 12,     /* pick two cards, then OK */
+    STATE_THROW = 14,       /* target cell */
+    STATE_EFFECT = 16,      /* target of any other card */
+    STATE_GIVE = 20,        /* pick two cards, then OK */
+};
 
-/* The game runs at up to 60 Hz but often at 30 or less, so a press spans several vblanks. The
- * D-pad does not repeat within this time. */
-enum { HOLD_SAMPLES = 4, GAP_SAMPLES = 4, MAX_TRIES = 3, MAX_IDLE = 300, MAX_WHEEL = 6 };
+/* A press and the gap after it last until the game has read the pad twice: slow scenes read it
+ * less than once per four vblanks, and the game only looks at the oldest sample of each read.
+ * The D-pad does not repeat within PLAY_SAMPLES; PLAY_MAX is for a game that stops reading. */
+enum { PLAY_SAMPLES = 4, PLAY_READS = 2, PLAY_MAX = 60 };
+enum { MAX_TRIES = 3, MAX_IDLE = 300, MAX_WHEEL = 6 };
 
-enum { MAX_MENUS = 64, MAX_HAND = 6, MAX_CELLS = 127, MAX_ROWS = 8 };
+enum { MAX_MENUS = 64, MAX_HAND = 6, MAX_CELLS = 127, MAX_ROWS = 8, MAX_TARGETS = 16 };
 
 /* Stance list rows, static in mgp_main: {s32 row or -1, u32 id, ...}, id < 0 ends it. */
 #define STANCE_ROWS 0x08943728u
@@ -58,6 +71,16 @@ typedef struct RowList {
     float left, top, width; /* where the game draws it, 480x272 */
 } RowList;
 
+typedef struct Point { float x, y; } Point;
+
+/* An attack candidate, on screen in 480x272 units of the 3D frame. */
+typedef struct Target {
+    uint32_t address;       /* the game's target object */
+    int visible;
+    Point low, high;
+    float radius;
+} Target;
+
 typedef struct Snapshot {
     int has_menu;
     int blocked;        /* a dialogue or another modal screen has the pad */
@@ -73,6 +96,7 @@ typedef struct Snapshot {
     int option;
     int option_rows;
     int usable[MAX_HAND];
+    int picks;          /* cards picked so far when discarding or giving */
     /* move */
     uint32_t cursor, unit_cell;
     int path_length;
@@ -80,6 +104,10 @@ typedef struct Snapshot {
     int cell_count;
     Cell cells[MAX_CELLS];
     RowList list;
+    /* attack */
+    int target_count;
+    int target_index;
+    Target targets[MAX_TARGETS];
 } Snapshot;
 
 typedef struct Reader {
@@ -110,7 +138,8 @@ static int find_player_menu(Reader *r, uint32_t ctx, Snapshot *snap) {
     uint32_t menu = rd32(r, ctx + 0x40u);
     for (int i = 0; i < MAX_MENUS && menu && !r->failed; i++) {
         uint32_t unit = rd32(r, menu + 0x50u);
-        if (unit && (rd32(r, unit + 0x828u) & UNIT_PLAYER)) {
+        /* unit+0x5c is its side, 0 = the player's */
+        if (unit && !rd8(r, unit + 0x5cu) && (rd32(r, unit + 0x828u) & UNIT_ACTING)) {
             snap->menu = menu;
             snap->unit = unit;
             return 1;
@@ -120,14 +149,22 @@ static int find_player_menu(Reader *r, uint32_t ctx, Snapshot *snap) {
     return 0;
 }
 
+/* The states that show the hand and move its cursor with LEFT and RIGHT. */
+static int hand_is_open(int state) {
+    return state == STATE_HAND || state == STATE_DISCARD || state == STATE_GIVE;
+}
+
 static int state_accepts(Reader *r, uint32_t ctx, const Snapshot *snap) {
     uint32_t menu = snap->menu, unit = snap->unit;
     if ((rd32(r, unit + 0x828u) & UNIT_LOCKED) && (rd32(r, ctx + 0x2bcu) & 1u)) return 0;
-    if (snap->state == STATE_HAND) {
+    if (hand_is_open(snap->state)) {
         uint32_t widget = rd32(r, menu + 0x490u);
         uint32_t phase = widget ? rd32(r, widget + 0x1c0u) : 1u;
-        return (phase == 0u || phase == 3u || phase == 9u) && rd32(r, menu + 0x4a8u) != 0u &&
-               snap->substate < 1 && rd16(r, unit + 0x2ecu) == 0u && !snap->overhead;
+        if (phase != 0u && phase != 3u && phase != 9u) return 0;
+        if (snap->state == STATE_DISCARD) return 1;
+        if (snap->state == STATE_GIVE) return snap->substate == 1;
+        return rd32(r, menu + 0x4a8u) != 0u && snap->substate < 1 &&
+               rd16(r, unit + 0x2ecu) == 0u && !snap->overhead;
     }
     if (snap->state == STATE_MOVE) {
         uint32_t marker = rd32(r, unit + 0xc60u);
@@ -137,10 +174,10 @@ static int state_accepts(Reader *r, uint32_t ctx, const Snapshot *snap) {
     if (snap->state == STATE_FACING)   /* 0 facing, 1 stance; then the unit walks */
         return snap->substate == 0 || snap->substate == 1;
     if (snap->state == STATE_COMMAND) return rd32(r, menu + 0x4a8u) == 0u;
+    if (snap->state == STATE_ATTACK || snap->state == STATE_EFFECT)   /* 1 = accepted */
+        return snap->substate == 0;
     return 1;
 }
-
-typedef struct Point { float x, y; } Point;
 
 static int load_view(const MgaMouseHost *host, float matrix[16]) {
     Reader r = {host, 0};
@@ -167,6 +204,52 @@ static const Cell *find_cell(const Snapshot *snap, uint32_t address) {
     for (int i = 0; i < snap->cell_count; i++)
         if (snap->cells[i].address == address) return &snap->cells[i];
     return NULL;
+}
+
+static float rdf(Reader *r, uint32_t address) {
+    uint32_t bits = rd32(r, address);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static float frame_distance(Point a, Point b) {
+    float dx = (a.x - b.x) * 480.0f, dy = (a.y - b.y) * 272.0f;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+/* The candidates of an attack: units and map objects. Each covers a line from below its centre
+ * to the point the game's marker sits on, about half a cell wide. */
+static void read_targets(Reader *r, Snapshot *snap) {
+    float m[16];
+    int count = rd8(r, snap->menu + 0x450u), have_view = load_view(r->host, m);
+    snap->target_index = rd8(r, snap->menu + 0x451u);
+    if (count > MAX_TARGETS || snap->target_index >= count) return;
+    snap->target_count = count;
+    for (int i = 0; i < count && !r->failed; i++) {
+        Target *target = &snap->targets[i];
+        uint32_t object = rd32(r, snap->menu + 0x1f0u + 0x28u * (uint32_t)i);
+        int is_unit = rd8(r, object + 4u) == 0u;
+        uint32_t base = is_unit ? rd32(r, object + 8u) + 0xa10u : object + 0x10u;
+        float x = rdf(r, base) + rdf(r, object + 0x40u);
+        float y = rdf(r, base + 4u) + rdf(r, object + 0x44u);
+        float z = rdf(r, base + 8u) + rdf(r, object + 0x48u);
+        float top = y + rdf(r, object + 0x24u);
+        Point centre, side;
+        target->address = object;
+        target->visible = have_view && project(m, x, y, z, &centre) &&
+                          project(m, x, is_unit ? y - 1000.0f : y, z, &target->low) &&
+                          project(m, x, top, z, &target->high);
+        if (!target->visible) continue;
+        target->radius = 8.0f;
+        for (int axis = 0; axis < 2; axis++) {
+            float reach;
+            if (!project(m, x + (axis ? 0.0f : 800.0f), y, z + (axis ? 800.0f : 0.0f), &side))
+                continue;
+            reach = frame_distance(centre, side);
+            if (reach > target->radius) target->radius = reach;
+        }
+    }
 }
 
 /* The stance list hangs on the cursor marker, which floats above the target cell. */
@@ -217,7 +300,7 @@ static uint32_t read_command_level(Reader *r, uint32_t object, RowList *list) {
     return items + 0x10u * (uint32_t)selected;
 }
 
-/* The layout is known for the usual four rows; with another number clicks stay plain OK. */
+/* Four rows, or five with the unit against a wall; both start at the same height. */
 static void read_command_list(Reader *r, Snapshot *snap) {
     RowList *list = &snap->list;
     uint32_t object = rd32(r, snap->menu + 0x1a0u);
@@ -226,7 +309,7 @@ static void read_command_list(Reader *r, Snapshot *snap) {
     list->left = 0.0f;
     list->top = 61.0f;
     list->width = 150.0f;
-    if (!item || list->count != 4) list->id = 0;
+    if (!item) list->id = 0;
     if (flags & 1u) {
         /* The submenu opens beside the row it belongs to. */
         int row = list->selected;
@@ -262,14 +345,18 @@ static int take_snapshot(const MgaMouseHost *host, Snapshot *snap) {
     snap->overhead = (rd32(&r, ctx + 0x230u) & 3u) != 0u;
     snap->accepts = !snap->blocked && state_accepts(&r, ctx, snap);
 
-    if (snap->state == STATE_HAND) {
+    if (hand_is_open(snap->state)) {
         uint32_t hand = rd32(&r, snap->unit + 0x9cu);
         uint32_t widget = rd32(&r, snap->menu + 0x490u);
         snap->hand_count = (int16_t)rd16(&r, snap->unit + 0x98u);
         if (snap->hand_count < 0 || snap->hand_count > MAX_HAND) return 0;
         snap->hand_index = (int8_t)rd8(&r, snap->menu + 0x1a4u);
-        snap->option = rd8(&r, snap->menu + 0x1a5u);
-        snap->option_rows = widget ? (int16_t)rd16(&r, widget + 0x1d0u) : 0;
+        if (snap->state == STATE_HAND) {
+            snap->option = rd8(&r, snap->menu + 0x1a5u);
+            snap->option_rows = widget ? (int16_t)rd16(&r, widget + 0x1d0u) : 0;
+        } else {
+            snap->picks = rd8(&r, snap->menu + 0x452u);
+        }
         for (int i = 0; i < snap->hand_count; i++)
             snap->usable[i] = rd16(&r, hand + 4u * (uint32_t)i + 2u) == 1u;
     } else if (snap->state == STATE_MOVE || snap->state == STATE_FACING) {
@@ -289,6 +376,15 @@ static int take_snapshot(const MgaMouseHost *host, Snapshot *snap) {
         if (snap->state == STATE_FACING && snap->substate == 1) read_stance_list(&r, snap);
     } else if (snap->state == STATE_COMMAND) {
         read_command_list(&r, snap);
+    } else if (snap->state == STATE_ATTACK || snap->state == STATE_EFFECT) {
+        read_targets(&r, snap);
+    } else if (snap->state == STATE_THROW) {
+        /* The only cell of interest is the one under the cursor; 0 until it is set. */
+        snap->cursor = rd32(&r, snap->menu + 0x4a8u);
+        if (snap->cursor && snap->substate > 0) {
+            read_cell(&r, snap->cursor, &snap->cells[0]);
+            snap->cell_count = 1;
+        }
     }
     snap->has_menu = !r.failed;
     return snap->has_menu;
@@ -349,6 +445,34 @@ static const Cell *hit_cell(const MgaMouseHost *host, const Snapshot *snap, floa
         if (!best || cell->level > best->level) best = cell;
     }
     return best;
+}
+
+/* The candidate closest to the pointer, or -1 when it points at none of them. */
+static int hit_target(const Snapshot *snap, float u, float v) {
+    Point pointer = {u, v};
+    float best = 1.0f;
+    int hit = -1;
+    for (int i = 0; i < snap->target_count; i++) {
+        const Target *target = &snap->targets[i];
+        float ax, ay, bx, by, along, length, distance;
+        Point nearest;
+        if (!target->visible) continue;
+        ax = (target->high.x - target->low.x) * 480.0f;
+        ay = (target->high.y - target->low.y) * 272.0f;
+        bx = (u - target->low.x) * 480.0f;
+        by = (v - target->low.y) * 272.0f;
+        length = ax * ax + ay * ay;
+        along = length > 0.0f ? (ax * bx + ay * by) / length : 0.0f;
+        along = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+        nearest.x = target->low.x + along * (target->high.x - target->low.x);
+        nearest.y = target->low.y + along * (target->high.y - target->low.y);
+        distance = frame_distance(pointer, nearest) / target->radius;
+        if (distance < best) {
+            best = distance;
+            hit = i;
+        }
+    }
+    return hit;
 }
 
 /* Facing 0..3 = +z, +x, -z, -x. */
@@ -454,8 +578,26 @@ static void set_intent(MgaMouse *mouse, MgaMouseIntentKind kind, int target, int
 
 static void press(MgaMouse *mouse, uint32_t button) {
     mouse->press = button;
-    mouse->hold = HOLD_SAMPLES;
-    mouse->gap = GAP_SAMPLES;
+    mouse->play = MGA_PLAY_HOLD;
+    mouse->play_samples = 0;
+    mouse->play_since = mouse->pad_reads;
+}
+
+/* Advances the press being played by one sample. Returns 1 while it is still going on. */
+static int play(MgaMouse *mouse, uint32_t *buttons) {
+    *buttons = 0;
+    while (mouse->play != MGA_PLAY_IDLE) {
+        int seen = mouse->pad_reads - mouse->play_since >= PLAY_READS;
+        if (mouse->play_samples < PLAY_SAMPLES || (!seen && mouse->play_samples < PLAY_MAX)) {
+            mouse->play_samples++;
+            if (mouse->play == MGA_PLAY_HOLD) *buttons = mouse->press;
+            return 1;
+        }
+        mouse->play = mouse->play == MGA_PLAY_HOLD ? MGA_PLAY_GAP : MGA_PLAY_IDLE;
+        mouse->play_samples = 0;
+        mouse->play_since = mouse->pad_reads;
+    }
+    return 0;
 }
 
 /* Presses a button that should change `value`. Gives up once the game has ignored it
@@ -480,7 +622,7 @@ static void confirm_and_finish(MgaMouse *mouse) {
 
 static void run_card(MgaMouse *mouse, const Snapshot *snap) {
     int count = snap->hand_count, target = mouse->target;
-    if (snap->state != STATE_HAND || target >= count || !snap->usable[target] ||
+    if (!hand_is_open(snap->state) || target >= count || !snap->usable[target] ||
         snap->hand_index < 0 || snap->hand_index >= count) {
         drop_intent(mouse);
         return;
@@ -560,6 +702,23 @@ static void run_facing(MgaMouse *mouse, const Snapshot *snap) {
     }
 }
 
+static void run_target(MgaMouse *mouse, const Snapshot *snap) {
+    int count = snap->target_count, target = mouse->target, up;
+    if (target >= count || snap->targets[target].address != mouse->object) {
+        drop_intent(mouse);
+        return;
+    }
+    if (snap->target_index == target) {
+        confirm_and_finish(mouse);
+        return;
+    }
+    /* LEFT goes up the list and RIGHT down; both wrap around. */
+    up = (target - snap->target_index + count) % count;
+    if (!press_to_change(
+            mouse, up <= count - up ? PAD_LEFT : PAD_RIGHT, (uint32_t)snap->target_index))
+        drop_intent(mouse);
+}
+
 static void run_row(MgaMouse *mouse, const Snapshot *snap) {
     const RowList *list = &snap->list;
     int down = 0, up = 0;
@@ -620,7 +779,7 @@ static void on_left(
     /* Ignore clicks while the menu animates, or they would land on whatever opens next. */
     if (!pointer->inside || (!snap->accepts && snap->state != STATE_MOVE)) return;
 
-    if (snap->state == STATE_HAND) {
+    if (hand_is_open(snap->state) && snap->picks < 2) {
         float x, y;
         int option, card;
         hud_position(host, pointer, s_hand_box, &x, &y);
@@ -639,6 +798,20 @@ static void on_left(
     } else if (snap->state == STATE_FACING && snap->substate == 0) {
         int facing = pointed_facing(host, snap, pointer->u, pointer->v);
         if (facing >= 0) set_intent(mouse, MGA_INTENT_FACING, facing, 1);
+    } else if (snap->target_count) {
+        /* Selecting a target pans the camera, so the first click only selects. */
+        int target = hit_target(snap, pointer->u, pointer->v);
+        if (target >= 0) {
+            set_intent(mouse, MGA_INTENT_TARGET, target, target == snap->target_index);
+            mouse->object = snap->targets[target].address;
+        }
+    } else if (snap->state == STATE_THROW && snap->cell_count) {
+        /* The other cells of the area are not known here: step towards the pointer. */
+        int facing = pointed_facing(host, snap, pointer->u, pointer->v);
+        drop_intent(mouse);
+        if (hit_cell(host, snap, pointer->u, pointer->v)) press(mouse, PAD_CIRCLE);
+        else if (facing >= 0)
+            press(mouse, pad_for_delta(snap, s_facing_dx[facing], s_facing_dz[facing]));
     } else if (snap->list.id) {
         int row = hit_row(host, snap, pointer);
         if (row >= 0) {
@@ -657,7 +830,7 @@ static void on_motion(
     if (!pointer->inside || !snap->accepts || mouse->confirm ||
         mouse->intent == MGA_INTENT_CELL)
         return;
-    if (snap->state == STATE_HAND) {
+    if (hand_is_open(snap->state) && snap->picks < 2) {
         float x, y;
         int card;
         hud_position(host, pointer, s_hand_box, &x, &y);
@@ -682,8 +855,9 @@ static void on_motion(
 
 static uint32_t wheel_button(const Snapshot *snap, int up) {
     if (snap->has_menu && !snap->blocked) {
-        if (snap->state == STATE_HAND) return up ? PAD_LEFT : PAD_RIGHT;
-        if (snap->state == STATE_ATTACK) return up ? PAD_LEFT : PAD_RIGHT;
+        if (hand_is_open(snap->state) || snap->state == STATE_EQUIP ||
+            snap->state == STATE_ATTACK || snap->state == STATE_EFFECT)
+            return up ? PAD_LEFT : PAD_RIGHT;
         if (snap->state == STATE_MOVE) return up ? PAD_L : PAD_R;   /* turn the camera */
     }
     return up ? PAD_UP : PAD_DOWN;
@@ -693,11 +867,14 @@ uint32_t mga_mouse_sample(
     MgaMouse *mouse, const MgaMouseHost *host,
     const SrPointerState *pointer, uint32_t buttons) {
     Snapshot snap;
+    uint32_t played;
 
+    mouse->pad_reads = pointer->pad_reads;
     if (buttons) {
         /* The player is using the pad or keyboard: get out of the way. */
         drop_intent(mouse);
-        mouse->wheel = mouse->hold = mouse->gap = 0;
+        mouse->wheel = 0;
+        mouse->play = MGA_PLAY_IDLE;
         return buttons;
     }
     if (pointer->wheel) {
@@ -707,9 +884,8 @@ uint32_t mga_mouse_sample(
         if (mouse->wheel < -MAX_WHEEL) mouse->wheel = -MAX_WHEEL;
     }
     if (!pointer->presses && !pointer->moved && !mouse->wheel && !mouse->intent) {
-        if (mouse->hold) return mouse->hold--, mouse->press;
-        if (mouse->gap) mouse->gap--;
-        return 0;
+        play(mouse, &played);
+        return played;
     }
 
     take_snapshot(host, &snap);
@@ -724,11 +900,7 @@ uint32_t mga_mouse_sample(
         on_motion(mouse, host, &snap, pointer);
     }
 
-    if (mouse->hold) return mouse->hold--, mouse->press;
-    if (mouse->gap) {
-        mouse->gap--;
-        return 0;
-    }
+    if (play(mouse, &played)) return played;
     if (mouse->wheel) {
         int up = mouse->wheel > 0;
         press(mouse, wheel_button(&snap, up));
@@ -742,10 +914,11 @@ uint32_t mga_mouse_sample(
             case MGA_INTENT_CELL: run_cell(mouse, &snap); break;
             case MGA_INTENT_FACING: run_facing(mouse, &snap); break;
             case MGA_INTENT_ROW: run_row(mouse, &snap); break;
+            case MGA_INTENT_TARGET: run_target(mouse, &snap); break;
             case MGA_INTENT_NONE: break;
             }
         }
     }
-    if (mouse->hold) return mouse->hold--, mouse->press;
-    return 0;
+    play(mouse, &played);
+    return played;
 }

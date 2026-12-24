@@ -5,8 +5,8 @@
 
 #include <stdint.h>
 
-/* Mouse control for the card menu (P1.3-T7), by input synthesis: read the game's cursor from
- * guest RAM, press the D-pad until it reaches what the player pointed at, then confirm.
+/* Mouse control for the card menu (P1.3-T7, P1.3-T10), by input synthesis: read the game's
+ * cursor from guest RAM, press the D-pad until it reaches what the player pointed at, then confirm.
  * RAM layout, input gates and geometry: docs/re/ui_cursor_state.md in the acid-remix repo. */
 
 /* Copies size bytes of guest memory; returns 0 when the range is not readable. */
@@ -28,24 +28,30 @@ typedef enum MgaMouseIntentKind {
     MGA_INTENT_CELL,
     MGA_INTENT_FACING,
     MGA_INTENT_ROW,
+    MGA_INTENT_TARGET,
 } MgaMouseIntentKind;
+
+typedef enum MgaMousePlay { MGA_PLAY_IDLE, MGA_PLAY_HOLD, MGA_PLAY_GAP } MgaMousePlay;
 
 enum { MGA_MOUSE_MAX_BLOCKED = 32 };
 
 typedef struct MgaMouse {
     MgaMouseIntentKind intent;
     int confirm;              /* press CIRCLE once the cursor has arrived */
-    int target;               /* card index, facing or list row */
+    int target;               /* card index, facing, list row or attack candidate */
     int option;               /* 0 use, 1 move, -1 leave as is */
     uint32_t cell;            /* target cell address */
     uint32_t list;            /* the list that target is a row of */
+    uint32_t object;          /* the target object of an attack candidate */
     uint32_t blocked[MGA_MOUSE_MAX_BLOCKED][2]; /* edges the game refused on this move */
     int blocked_count;
     int wheel;                /* notches still to play back */
     /* the press being played, and what it was meant to change */
     uint32_t press;
-    int hold;
-    int gap;
+    MgaMousePlay play;
+    int play_samples;
+    uint32_t play_since;      /* pad_reads when this part of the press began */
+    uint32_t pad_reads;
     int tries;
     uint32_t before;
     uint32_t step_from, step_to;

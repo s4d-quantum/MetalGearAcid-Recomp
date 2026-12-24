@@ -9,7 +9,9 @@
 enum {
     BASE = 0x09000000, CTX = BASE, MENU = BASE + 0x1000, UNIT = BASE + 0x2000,
     WIDGET = BASE + 0x3000, HAND = BASE + 0x3800, MARKER = BASE + 0x3900,
-    LIST = BASE + 0x4000, COMMAND = BASE + 0x4800, SUBMENU = BASE + 0x4900, CELLS = BASE + 0x5000, ENTRIES = BASE + 0x6000, ARENA = 0x7000,
+    LIST = BASE + 0x4000, COMMAND = BASE + 0x4800, SUBMENU = BASE + 0x4900, CELLS = BASE + 0x5000, ENTRIES = BASE + 0x6000,
+    TARGETS = BASE + 0x7000, OWNERS = BASE + 0x8000, ENEMY = BASE + 0xb000,
+    ENEMY_MENU = BASE + 0xc000, ARENA = 0xd000,
 };
 enum { W = 5, H = 4, RANGE = 4 };
 enum { UP = 0x10, RIGHT = 0x20, DOWN = 0x40, LEFT = 0x80, CIRCLE = 0x2000, CROSS = 0x4000 };
@@ -158,7 +160,11 @@ static void game_frame(uint32_t buttons) {
         return;
     }
     if (edge == CIRCLE) { confirms++; return; }
-    if (state == 2) {
+    if (state == 10 || state == 16) {
+        int n = r8(MENU + 0x450), i = r8(MENU + 0x451);
+        if (edge & (UP | LEFT)) w8(MENU + 0x451, (i + 1) % n);
+        if (edge & (DOWN | RIGHT)) w8(MENU + 0x451, (i + n - 1) % n);
+    } else if (state == 2 || state == 12) {
         int n = r16(UNIT + 0x98), i = r8(MENU + 0x1a4);
         int step = edge == RIGHT ? 1 : edge == LEFT ? n - 1 : 0;
         if (edge == UP) w8(MENU + 0x1a5, 0);
@@ -198,14 +204,26 @@ static void game_frame(uint32_t buttons) {
 static MgaMouse mouse;
 static const MgaMouseHost host = {fake_read, NULL, NULL};
 
+static int vblanks_per_frame = 2;       /* 30 fps game, 60 Hz sampling */
+
 static void run(const SrPointerState *first, int samples) {
+    static uint32_t reads, oldest;
+    static int clock;
     SrPointerState idle = first ? *first : (SrPointerState){0};
     idle.moved = 0;
     idle.presses = 0;
     idle.wheel = 0;
     for (int i = 0; i < samples; i++) {
-        uint32_t buttons = mga_mouse_sample(&mouse, &host, i == 0 && first ? first : &idle, 0);
-        if (i % 2 == 0) game_frame(buttons);    /* 30 fps game, 60 Hz sampling */
+        SrPointerState now = i == 0 && first ? *first : idle;
+        uint32_t buttons;
+        now.pad_reads = reads;
+        buttons = mga_mouse_sample(&mouse, &host, &now, 0);
+        /* The game sees only the oldest sample since its last read. */
+        if (clock++ % vblanks_per_frame == 0) oldest = buttons;
+        if (clock % vblanks_per_frame == 0) {
+            game_frame(oldest);
+            reads++;
+        }
     }
 }
 
@@ -371,11 +389,16 @@ static void test_command_list(void) {
     click(220, 115 + 9, 60);
     check("busy submenu is ignored", r16(SUBMENU + 8) == 1 && confirms == 2);
 
-    /* A layout nobody has measured: plain OK on whatever the game highlights. */
+    /* Against a wall the hidden item is a fifth row, which moves the submenu down. */
     w16(COMMAND + 2, 0);
     w32(COMMAND + 0x24 + 0x20, 4);
-    click(300, 200, 60);
-    check("unknown layout falls back to OK", confirms == 3 && r16(COMMAND + 8) == 4);
+    click(75, 61 + 18 * 2 + 9, 60);
+    check("the fifth row takes its place", confirms == 3 && r16(COMMAND + 8) == 2);
+    w16(COMMAND + 8, 4);
+    w16(COMMAND + 2, 1);
+    w16(SUBMENU + 2, 0);
+    click(220, 61 + 18 * 4 + 9, 60);
+    check("submenu beside the fifth row", r16(SUBMENU + 8) == 0 && confirms == 4);
 }
 
 static void test_stance_list(void) {
@@ -398,6 +421,102 @@ static void test_stance_list(void) {
     w16(MENU + 0x454, 2);
     click(x + 30, y + 9, 60);
     check("clicks while the unit walks are ignored", confirms == 1);
+}
+
+/* Candidate i stands on a cell: even ones are units, odd ones map objects. */
+static void put_target(int i, int cell) {
+    uint32_t object = TARGETS + 0x80u * (uint32_t)i, base = object + 0x10;
+    w32(MENU + 0x1f0 + 0x28u * (uint32_t)i, object);
+    w8(object + 4, i & 1);
+    if (!(i & 1)) {
+        uint32_t owner = OWNERS + 0xb00u * (uint32_t)(i / 2);
+        w32(object + 8, owner);
+        base = owner + 0xa10;
+    }
+    wf(base, ((float)(cell % W) + 0.5f) * 2000.0f);
+    wf(base + 8, ((float)(cell / W) + 0.5f) * 2000.0f);
+    wf(object + 0x24, 1000.0f);
+}
+
+static void test_attack(void) {
+    SrPointerState p;
+    setup(); mga_mouse_reset(&mouse);
+    w16(MENU + 0x124, 10);
+    w32(UNIT + 0x828, 0xc0000000u);     /* as seen while the unit aims */
+    put_target(0, 4);
+    put_target(1, 2 * W + 1);
+    put_target(2, 3 * W + 3);
+    put_target(3, W);
+    w8(MENU + 0x450, 4);
+    w8(MENU + 0x451, 3);
+    hover(1.5f * 96.0f, 2.5f * 68.0f, 60);
+    check("hover leaves the target alone", presses == 0);
+    click_cell(4, 60);
+    check("click selects a unit, wrapping", r8(MENU + 0x451) == 0 && last_edge == LEFT &&
+          presses == 1 && confirms == 0);
+    click_cell(3 * W + 3, 60);
+    check("click selects over several steps", r8(MENU + 0x451) == 2 && confirms == 0);
+    click_cell(2 * W + 1, 60);
+    check("click selects a map object", r8(MENU + 0x451) == 1 && last_edge == RIGHT);
+    click_cell(2 * W + 3, 60);
+    check("click on empty ground is ignored", r8(MENU + 0x451) == 1 && confirms == 0);
+    click_cell(2 * W + 1, 60);
+    check("click on the selected target attacks", confirms == 1);
+    w16(MENU + 0x454, 1);
+    click_cell(2 * W + 1, 60);
+    check("clicks after that are ignored", confirms == 1);
+    w16(MENU + 0x454, 0);
+    w16(MENU + 0x124, 16);
+    click_cell(4, 60);
+    check("cards with a target work the same", r8(MENU + 0x451) == 0 && confirms == 1);
+    p = (SrPointerState){0};
+    p.wheel = 1;
+    run(&p, 30);
+    check("wheel steps the target", r8(MENU + 0x451) == 1);
+    w8(MENU + 0x450, 0);
+    w8(MENU + 0x451, 0);
+    presses = 0;
+    click_cell(4, 60);
+    check("no target: plain OK", presses == 1 && confirms == 2);
+}
+
+static void test_throw(void) {
+    setup(); mga_mouse_reset(&mouse);
+    w16(CTX + 0x90, 0x6000);
+    start_move(W + 1);
+    w16(MENU + 0x124, 14);
+    w16(MENU + 0x454, 2);
+    w32(MENU + 0x4a8, cell_address(W + 1));
+    click_cell(W + 3, 30);
+    check("click beside the cell steps towards it", last_edge == UP && presses == 1);
+    click_cell(W + 1, 30);
+    check("click on the cell throws", confirms == 1);
+}
+
+static void test_pick_cards(void) {
+    setup(); mga_mouse_reset(&mouse);
+    w16(MENU + 0x124, 12);
+    click(24.5f + 73.6f * 2 + 30, 250, 60);
+    check("click selects a card to discard", r8(MENU + 0x1a4) == 2 && confirms == 0);
+    click(24.5f + 73.6f * 2 + 30, 250, 60);
+    check("click again picks it", confirms == 1);
+    click(24.5f + 73.6f * 2 + 67 + 20, 226, 60);
+    check("there are no options here", confirms == 1);
+    w8(MENU + 0x452, 2);
+    click(300, 100, 60);
+    check("with both picked any click is OK", confirms == 2);
+}
+
+/* The menu of an acting enemy is not the player's. */
+static void test_enemy_turn(void) {
+    setup(); mga_mouse_reset(&mouse);
+    w32(CTX + 0x40, ENEMY_MENU);
+    w32(ENEMY_MENU + 0x4c, MENU);
+    w32(ENEMY_MENU + 0x50, ENEMY);
+    w32(ENEMY + 0x828, 0x40000000u);
+    w8(ENEMY + 0x5c, 1);
+    click(24.5f + 73.6f * 3 + 30, 250, 60);
+    check("skips the menu of an acting enemy", r8(MENU + 0x1a4) == 3 && confirms == 0);
 }
 
 static uint32_t seen_presses, seen_calls;
@@ -442,13 +561,36 @@ static void test_script(void) {
     }
 }
 
+/* Every press must reach the game at any frame rate. */
+static void test_slow_game(void) {
+    for (int rate = 1; rate <= 12; rate++) {
+        vblanks_per_frame = rate;
+        setup(); mga_mouse_reset(&mouse);
+        for (int i = 0; i < 7; i++) {
+            click(300, 100, 3 + i);          /* on nothing: shifts the phase */
+            mode[0] = 0x08000000u;           /* a dialogue: plain OK */
+            click(300, 100, 120);
+            mode[0] = 0;
+        }
+        check("no click is lost", confirms == 7);
+        click(24.5f + 73.6f * 3 + 30, 250, 60 * rate);
+        check("no step is lost", r8(MENU + 0x1a4) == 3 && presses == 7 + 3);
+    }
+    vblanks_per_frame = 2;
+}
+
 int main(void) {
+    test_slow_game();
     test_hand();
     test_gates();
     test_move();
     test_facing();
     test_command_list();
     test_stance_list();
+    test_attack();
+    test_throw();
+    test_pick_cards();
+    test_enemy_turn();
     test_script();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

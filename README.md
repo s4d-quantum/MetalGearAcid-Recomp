@@ -238,13 +238,15 @@ The mouse works the game's own card menu; nothing in the rules changes.
 | Left click on another card | Selects it |
 | Left click on a highlighted cell | Walks the cursor there; a second click confirms |
 | Left click on your own cell | Clears the path |
+| Left click on an attack target | Selects it and turns the camera to it; a second click attacks |
+| Left click on a throw target cell | Moves the target one cell towards the pointer; a click on the marked cell throws |
+| Left click on cards while discarding | Picks them; once two are picked, any click confirms |
 | Left click on a facing or a list row | Selects and confirms it |
 | Left click during dialogue, or in a menu without mouse support | OK (circle) |
 | Right click | Cancel (cross) |
 | Wheel | Previous / next card or target; turns the camera while moving; up / down elsewhere |
 
-Keys and pad buttons keep working and always win over the mouse. Attack targets
-are picked with the wheel or the keys, not by pointing. Set
+Keys and pad buttons keep working and always win over the mouse. Set
 `pointer.enabled = false` in `input.ini`, or pass `--mouse-control off`, to get
 the plain `mouse.*` button bindings back.
 
