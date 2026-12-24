@@ -925,12 +925,14 @@ def build_fingerprint(
         if path.is_file():
             digest.update(path.read_bytes())
     runtime = root / "external" / "psp-recomp"
-    _hash_tree(
-        digest,
-        root,
+    sources = (".c", ".cpp", ".h", ".hpp", ".hlsl", ".inc", ".glsl", ".spv")
+    for base in (
         runtime / "src",
-        (".c", ".cpp", ".h", ".hpp", ".hlsl", ".inc", ".glsl", ".spv"),
-    )
+        runtime / "third_party",
+        root / "tools" / "mga",
+        root / "shaders",
+    ):
+        _hash_tree(digest, root, base, sources)
     return digest.hexdigest()
 
 

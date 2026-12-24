@@ -91,6 +91,73 @@
       ]
     },
     {
+      "id": "turn_speed",
+      "label": "Turn Speed-Up",
+      "group": "Speed",
+      "help": "Runs the other side's turns, walks and attacks faster. Any button except triangle goes back to normal speed until your next turn.",
+      "choices": [
+        { "label": "Off", "set": { "turn_speed": "1" } },
+        { "label": "2x", "set": { "turn_speed": "2" } },
+        { "label": "3x", "set": { "turn_speed": "3" } },
+        { "label": "4x", "set": { "turn_speed": "4" } },
+        { "label": "6x", "set": { "turn_speed": "6" } },
+        { "label": "8x", "set": { "turn_speed": "8" } }
+      ],
+      "defaults": { "turn_speed": "1" }
+    },
+    {
+      "id": "pace_move",
+      "label": "Walking",
+      "group": "Speed",
+      "help": "Shortens walking in battles.",
+      "choices": [
+        { "label": "Off", "set": { "pace_move": "1" } },
+        { "label": "2x", "set": { "pace_move": "2" } },
+        { "label": "3x", "set": { "pace_move": "3" } },
+        { "label": "4x", "set": { "pace_move": "4" } }
+      ],
+      "defaults": { "pace_move": "1" }
+    },
+    {
+      "id": "pace_cutin",
+      "label": "Card Cut-Ins",
+      "group": "Speed",
+      "help": "Shortens the weapon close-up and the card names that stop the game.",
+      "choices": [
+        { "label": "Off", "set": { "pace_cutin": "1" } },
+        { "label": "2x", "set": { "pace_cutin": "2" } },
+        { "label": "3x", "set": { "pace_cutin": "3" } },
+        { "label": "4x", "set": { "pace_cutin": "4" } }
+      ],
+      "defaults": { "pace_cutin": "1" }
+    },
+    {
+      "id": "pace_camera",
+      "label": "Camera",
+      "group": "Speed",
+      "help": "Shortens the camera's glide to whatever it follows.",
+      "choices": [
+        { "label": "Off", "set": { "pace_camera": "1" } },
+        { "label": "2x", "set": { "pace_camera": "2" } },
+        { "label": "3x", "set": { "pace_camera": "3" } },
+        { "label": "4x", "set": { "pace_camera": "4" } }
+      ],
+      "defaults": { "pace_camera": "1" }
+    },
+    {
+      "id": "pace_wait",
+      "label": "Pauses",
+      "group": "Speed",
+      "help": "Shortens the cost counting up, the pauses between turns and the wait after an attack.",
+      "choices": [
+        { "label": "Off", "set": { "pace_wait": "1" } },
+        { "label": "2x", "set": { "pace_wait": "2" } },
+        { "label": "3x", "set": { "pace_wait": "3" } },
+        { "label": "4x", "set": { "pace_wait": "4" } }
+      ],
+      "defaults": { "pace_wait": "1" }
+    },
+    {
       "id": "keyboard",
       "label": "Keyboard",
       "group": "Controls",

@@ -1,7 +1,10 @@
 import argparse
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -105,6 +108,53 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(runtime.branch, "main")
         self.assertRegex(runtime.commit, r"^[0-9a-f]{40}$")
         self.assertTrue(runtime.repository.endswith("/psp-recomp.git"))
+
+    def test_project_runtime_pin_matches_the_submodule(self):
+        # The installer refuses a runtime that is not the one in mga.toml, so
+        # both have to change in the same commit.
+        modules = (ROOT / ".gitmodules").read_text(encoding="utf-8")
+        url = re.search(r"^\s*url = (\S+)$", modules, re.MULTILINE).group(1)
+        runtime = install.load_runtime_config(ROOT)
+        self.assertEqual(runtime.repository, url)
+        if not (ROOT / ".git").exists():
+            self.skipTest("not a Git checkout")
+        entry = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-s", "external/psp-recomp"],
+            check=True, stdout=subprocess.PIPE, text=True,
+        ).stdout.split()
+        self.assertEqual(runtime.commit, entry[1])
+
+    def test_build_fingerprint_covers_what_cmake_builds(self):
+        def fingerprint():
+            return install.build_fingerprint(self.root, "generated", "d3d12", None)
+
+        seen = {fingerprint()}
+        for name in (
+            "external/psp-recomp/src/rt/gui.c",
+            "external/psp-recomp/third_party/stb/stb_image.h",
+            "tools/mga/pacing.h",
+            "tools/mga/pacing_host.c",
+            "shaders/post/crt.glsl",
+        ):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("// new\n", encoding="ascii")
+            seen.add(fingerprint())
+        self.assertEqual(len(seen), 6)
+
+    def test_launcher_settings_are_valid_config_keys(self):
+        launcher = json.loads(
+            (ROOT / "recomplauncher.json").read_text(encoding="utf-8")
+        )
+        source = (
+            ROOT / "external/psp-recomp/src/rt/graphics_config.c"
+        ).read_text(encoding="utf-8")
+        for setting in launcher["settings"]:
+            if setting.get("in", "main") != "main":
+                continue
+            for choice in setting["choices"]:
+                for key in choice["set"]:
+                    self.assertIn(f'"{key} = ', source)
 
     def test_archive_checkout_clones_configured_runtime(self):
         runtime = install.RuntimeConfig(
