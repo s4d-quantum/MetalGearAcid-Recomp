@@ -65,6 +65,7 @@ typedef struct Cell {
 /* A vertical text list: the stance list or the command list. */
 typedef struct RowList {
     uint32_t id;            /* 0 = no list, or its layout is not known */
+    const char *widget;     /* the layout that draws it */
     int count;
     int selected;           /* -1 when the selection is not on a visible row */
     int enabled[MAX_ROWS];
@@ -280,6 +281,7 @@ static void read_stance_list(Reader *r, Snapshot *snap) {
     list->left = marker.x * 480.0f + 24.0f;
     list->top = marker.y * 272.0f - 10.6f;
     list->width = 79.0f;
+    list->widget = "lay_posture";
     list->id = STANCE_ROWS;
 }
 
@@ -306,6 +308,7 @@ static void read_command_list(Reader *r, Snapshot *snap) {
     uint32_t object = rd32(r, snap->menu + 0x1a0u);
     uint32_t flags = rd16(r, object + 2u);
     uint32_t item = read_command_level(r, object, list);
+    list->widget = "lay_sysmenu";
     list->left = 0.0f;
     list->top = 61.0f;
     list->width = 150.0f;
@@ -743,13 +746,14 @@ static void run_row(MgaMouse *mouse, const Snapshot *snap) {
 /* ---- pointer events -------------------------------------------------------------------- */
 
 static void hud_position(
-    const MgaMouseHost *host, const SrPointerState *pointer, const float box[4],
-    float *x, float *y) {
+    const MgaMouseHost *host, const SrPointerState *pointer, const char *widget,
+    const float box[4], float *x, float *y) {
     *x = pointer->u * 480.0f;
     *y = pointer->v * 272.0f;
-    if (host->hud_map) host->hud_map(host->context, pointer, box, x, y);
+    if (host->hud_map) host->hud_map(host->context, pointer, widget, box, x, y);
 }
 
+#define HAND_WIDGET "lay_card"
 static const float s_hand_box[4] = {24.0f, 222.0f, 456.0f, 272.0f};
 
 static int hit_row(
@@ -761,7 +765,7 @@ static int hit_row(
     box[1] = list->top;
     box[2] = list->left + list->width;
     box[3] = list->top + ROW_HEIGHT * (float)list->count;
-    hud_position(host, pointer, box, &x, &y);
+    hud_position(host, pointer, list->widget, box, &x, &y);
     if (x < box[0] || x >= box[2] || y < box[1] || y >= box[3]) return -1;
     row = (int)((y - box[1]) / ROW_HEIGHT);
     return row < list->count && list->enabled[row] ? row : -1;
@@ -782,7 +786,7 @@ static void on_left(
     if (hand_is_open(snap->state) && snap->picks < 2) {
         float x, y;
         int option, card;
-        hud_position(host, pointer, s_hand_box, &x, &y);
+        hud_position(host, pointer, HAND_WIDGET, s_hand_box, &x, &y);
         option = hit_option(snap, x, y);
         card = option < 0 ? hit_card(snap, x, y) : snap->hand_index;
         if (card >= 0 && card < snap->hand_count && snap->usable[card]) {
@@ -833,7 +837,7 @@ static void on_motion(
     if (hand_is_open(snap->state) && snap->picks < 2) {
         float x, y;
         int card;
-        hud_position(host, pointer, s_hand_box, &x, &y);
+        hud_position(host, pointer, HAND_WIDGET, s_hand_box, &x, &y);
         card = hit_option(snap, x, y) < 0 ? hit_card(snap, x, y) : -1;
         if (card >= 0 && snap->usable[card] && card != snap->hand_index &&
             !(mouse->intent == MGA_INTENT_CARD && mouse->target == card))

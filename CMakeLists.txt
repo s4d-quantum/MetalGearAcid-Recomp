@@ -534,6 +534,7 @@ endif()
 add_executable(mga_driver
   ${RT}/driver.c
   tools/mga/module_policy.c
+  tools/mga/ui_widgets.c
   tools/mga/mouse_control.c
   tools/mga/mouse_control_host.c
   ${MGA_RUNTIME_SRCS})

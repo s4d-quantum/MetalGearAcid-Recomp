@@ -11,10 +11,12 @@
 
 /* Copies size bytes of guest memory; returns 0 when the range is not readable. */
 typedef int (*MgaMouseReadFn)(void *context, uint32_t address, void *out, uint32_t size);
-/* Converts a frame position (0..1) to the 480x272 coordinates of the HUD element that the game
- * draws in box {x0, y0, x1, y1}, which the widescreen UI layer may have moved. */
+/* Converts a frame position (0..1) to the 480x272 coordinates of the HUD widget that the game
+ * draws in box {x0, y0, x1, y1}, which the widescreen UI layer may have moved. widget is the name
+ * of its layout (ui_widgets.c). */
 typedef void (*MgaMouseHudMapFn)(
-    void *context, const SrPointerState *pointer, const float box[4], float *x, float *y);
+    void *context, const SrPointerState *pointer, const char *widget, const float box[4],
+    float *x, float *y);
 
 typedef struct MgaMouseHost {
     MgaMouseReadFn read;

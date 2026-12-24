@@ -11,3 +11,43 @@ handler = "sr_mga_projection_hook"
 [[instruction_hook]]
 at = 0x0887e0b4
 handler = "sr_mga_cull_hook"
+
+[[instruction_hook]]
+at = 0x0889b994
+handler = "sr_mga_ui_widget_update_hook"
+
+[[instruction_hook]]
+at = 0x08887d90
+handler = "sr_mga_ui_node_begin_hook"
+
+[[instruction_hook]]
+at = 0x08887dec
+handler = "sr_mga_ui_node_end_hook"
+
+[[instruction_hook]]
+at = 0x0885e668
+handler = "sr_mga_ui_unit_panel_hook"
+
+[[instruction_hook]]
+at = 0x0885dc58
+handler = "sr_mga_ui_stance_list_hook"
+
+[[instruction_hook]]
+at = 0x0880f1c4
+handler = "sr_mga_ui_text_reset_hook"
+
+[[instruction_hook]]
+at = 0x08844724
+handler = "sr_mga_ui_popup_point_hook"
+
+[[instruction_hook]]
+at = 0x08844904
+handler = "sr_mga_ui_popup_a_hook"
+
+[[instruction_hook]]
+at = 0x08844990
+handler = "sr_mga_ui_popup_b_hook"
+
+[[instruction_hook]]
+at = 0x08819be4
+handler = "sr_mga_ui_unit_text_hook"

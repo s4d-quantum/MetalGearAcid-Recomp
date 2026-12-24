@@ -202,7 +202,14 @@ static void game_frame(uint32_t buttons) {
 }
 
 static MgaMouse mouse;
-static const MgaMouseHost host = {fake_read, NULL, NULL};
+static char mapped[24];   /* the HUD widget the mouse was last compared with */
+static void fake_hud_map(
+    void *context, const SrPointerState *pointer, const char *widget, const float box[4],
+    float *x, float *y) {
+    (void)context, (void)pointer, (void)box, (void)x, (void)y;
+    snprintf(mapped, sizeof(mapped), "%s", widget);
+}
+static const MgaMouseHost host = {fake_read, fake_hud_map, NULL};
 
 static int vblanks_per_frame = 2;       /* 30 fps game, 60 Hz sampling */
 
@@ -385,6 +392,7 @@ static void test_command_list(void) {
     check("the parent list is closed to clicks", presses == 0);
     click(220, 115 + 18 + 9, 60);
     check("click in the submenu", r16(SUBMENU + 8) == 1 && confirms == 2);
+    check("the submenu moves with its list", strcmp(mapped, "lay_sysmenu") == 0);
     w16(SUBMENU + 2, 2);
     click(220, 115 + 9, 60);
     check("busy submenu is ignored", r16(SUBMENU + 8) == 1 && confirms == 2);
@@ -414,6 +422,7 @@ static void test_stance_list(void) {
     }
     hover(x + 30, y + 18 + 9, 60);
     check("hover selects a stance", r32(MENU + 0x4b0) == 1 && confirms == 0);
+    check("the stance list is its own widget", strcmp(mapped, "lay_posture") == 0);
     click(x - 40, y + 9, 60);
     check("click beside the stances is ignored", r32(MENU + 0x4b0) == 1 && confirms == 0);
     click(x + 30, y + 36 + 9, 60);

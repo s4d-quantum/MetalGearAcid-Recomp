@@ -74,6 +74,215 @@ scale_mode = "auto"
 layer = "ui"
 match = "center"
 
+# Gameplay widgets, by the name of the layout that draws them (tools/mga/ui_widgets.c). Each one moves
+# in one piece, wherever the game has put it. fullscreen_fx above still takes their full-screen quads.
+#
+# These two hang on a unit or cell of the 3D scene: HUD-sized, pinned to its projected position.
+[[region]]
+id = "panel_on_unit"
+screen_id = "gameplay"
+widget = "lay_unitinfo,lay_unitlife"
+anchor = "CM"
+scale_mode = "world_anchor"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "on_world_point"
+screen_id = "gameplay"
+widget = "lay_posture,popup"
+anchor = "CM"
+scale_mode = "world_anchor"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "life_bars"
+screen_id = "gameplay"
+widget = "life_alt,node_84"
+anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "command_list"
+screen_id = "gameplay"
+widget = "lay_sysmenu"
+anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "rest_counter"
+screen_id = "gameplay"
+widget = "lay_rest"
+anchor = "CT"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# One widget at both sides of the screen: the equipment slots and the skill icons.
+[[region]]
+id = "equipment_right"
+screen_id = "gameplay"
+widget = "lay_eq"
+rect = [240, 0, 480, 272]
+anchor = "RT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "equipment_left"
+screen_id = "gameplay"
+widget = "lay_eq"
+anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# Damage, hit chance and life of the target, under the "select target" text.
+[[region]]
+id = "target_info"
+screen_id = "gameplay"
+widget = "node_7fff"
+rect = [0, 100, 150, 165]
+anchor = "LT"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+# Card and cost notices of an action: enemies left, the player right.
+[[region]]
+id = "action_name_left"
+screen_id = "gameplay"
+widget = "node_a4,node_c8"
+rect = [0, 0, 240, 272]
+anchor = "LM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "action_name_right"
+screen_id = "gameplay"
+widget = "node_a4,node_c8"
+anchor = "RM"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# The cube on it is a 3D model placed relative to the screen centre, so this stays with it.
+[[region]]
+id = "compass"
+screen_id = "gameplay"
+widget = "compass_bg"
+anchor = "CB"
+scale_mode = "scene"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "quick_info"
+screen_id = "gameplay"
+widget = "lay_quickinfo"
+anchor = "RB"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# The enlarged card at the left. Its footer and the cursor over the hand reach into each other's half.
+[[region]]
+id = "hand_cursor"
+screen_id = "gameplay"
+widget = "lay_card"
+tex_key = "bb67e294a5d25047"
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "card_preview_footer"
+screen_id = "gameplay"
+widget = "lay_card"
+tex_key = "b9d075780b2267ac"
+min_w = 40
+anchor = "LM"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "card_preview"
+screen_id = "gameplay"
+widget = "lay_card,node_81"
+rect = [0, 40, 190, 198]
+anchor = "LM"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "hand"
+screen_id = "gameplay"
+widget = "lay_card"
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "help_text"
+screen_id = "gameplay"
+widget = "node_fb,node_fc"
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# The portraits are cut off at the screen edge, so they have to stay there.
+[[region]]
+id = "talk_portrait_left"
+screen_id = "gameplay"
+widget = "lay_demotalk"
+rect = [0, 0, 200, 184]
+anchor = "LB"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "talk_portrait_right"
+screen_id = "gameplay"
+widget = "lay_demotalk"
+rect = [280, 0, 480, 184]
+anchor = "RB"
+scale_mode = "auto"
+layer = "ui"
+match = "center"
+
+[[region]]
+id = "talk_box"
+screen_id = "gameplay"
+widget = "lay_demotalk"
+anchor = "CB"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+[[region]]
+id = "gameplay_dialog"
+screen_id = "gameplay"
+widget = "lay_codec,mission_st_chg,node_7f"
+anchor = "CM"
+scale_mode = "auto"
+layer = "ui"
+match = "any"
+
+# Any other gameplay draw, by position.
 [[region]]
 id = "gameplay_top_left"
 screen_id = "gameplay"
@@ -162,16 +371,3 @@ scale_mode = "auto"
 layer = "ui"
 match = "contains"
 textured = false
-
-# Central gameplay-viewport 3D/map-marker cluster (inner 96x96 256x256-texture
-# quad, centered 32x16 overlays, right-side 32x16/32x32/32x512 markers and
-# untextured prim-6 strips). Kept out of the UI pass by classifying it as
-# world_overlay so it follows the 3D projection instead of a HUD anchor.
-[[region]]
-id = "st00_center_world_markers"
-screen_id = "st00"
-rect = [185, 70, 315, 175]
-anchor = "CM"
-scale_mode = "world_overlay"
-layer = "world_overlay"
-match = "contains"

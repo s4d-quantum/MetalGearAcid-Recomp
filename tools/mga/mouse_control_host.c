@@ -15,9 +15,10 @@ static int guest_read(void *context, uint32_t address, void *out, uint32_t size)
     return 1;
 }
 
-/* Inverse of the transform the renderers apply to a HUD element (ui_layout.toml). */
+/* Inverse of the transform the renderers apply to a HUD widget (ui_layout.toml). */
 static void hud_map(
-    void *context, const SrPointerState *pointer, const float box[4], float *x, float *y) {
+    void *context, const SrPointerState *pointer, const char *widget, const float box[4],
+    float *x, float *y) {
     const char *stage = sr_ui_layout_stage();
     float scale = sr_graphics_effective_ui_scale();
     int mode = sr_graphics_effective_ui_scale_mode();
@@ -36,7 +37,7 @@ static void hud_map(
         width = (uint32_t)lroundf(272.0f * aspect);
     }
     sr_ui_layout_classify(
-        stage, 0u, "", 1, 6, 0u, box[0], box[1], box[2], box[3], &region);
+        stage, 0u, sr_ui_widget_named(widget), "", 1, 6, 0u, box[0], box[1], box[2], box[3], &region);
     sr_ui_layout_compute_transform(&region, width, height, scale, mode, &transform);
     *x = (pointer->u * (float)width - transform.offset_x) / transform.scale_x;
     *y = (pointer->v * (float)height - transform.offset_y) / transform.scale_y;
