@@ -1049,7 +1049,8 @@ if(BUILD_TESTING)
       ${PSP_RECOMP_DIR}/tools/tests/vulkan_shader_state_test.c
       ${RT}/gpu_sdl3vk/present_layout.c
       ${RT}/gpu_sdl3vk/shader_state.c)
-    target_include_directories(mga_vulkan_state_tests PRIVATE "${RT}")
+    target_include_directories(mga_vulkan_state_tests PRIVATE
+      "${RT}" "${PSP_RECOMP_DIR}/third_party/xxhash")
     target_compile_options(mga_vulkan_state_tests PRIVATE
       ${MGA_FP_FLAGS} ${MGA_SANITIZER_FLAGS})
     if(MGA_SANITIZER_FLAGS)

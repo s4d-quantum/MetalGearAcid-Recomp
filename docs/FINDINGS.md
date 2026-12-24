@@ -1604,9 +1604,41 @@ computed when a rule for that stage and widget asks for one. On
 `play_turn_st01` at 21:9 the two rules match 63 draws in ordinary play (0
 before), the same draws in the same places as with telemetry.
 
-Not changed: the Vulkan backend's own `tex_hash` reads every bound texture one
-byte at a time (FNV-1a). It takes about 30% of the samples on the menu route,
-with or without a pack.
+The Vulkan backend's own `tex_hash` was the larger cost, with or without a
+pack. See MGA-F-068.
+
+### MGA-F-068 - Vulkan: texture hashing took a third of the CPU time
+
+For every textured draw the Vulkan backend hashes the texture and the 2 KiB
+palette to find them in its cache. It did so one byte at a time (FNV-1a). Both
+hashes are XXH3 now, and so is the one for framebuffer palettes. They are only
+keys of the cache in memory; nothing stores them.
+
+Process CPU per present, Vulkan at 2x, no pack, runs interleaved, minimum:
+
+| Route | Before | After | Change |
+|---|---:|---:|---:|
+| menu, 3,000 presents, 7 runs | 0.506 ms | 0.321 ms | -37% |
+| `st01`, 2,000 presents, 3 runs | 2.292 ms | 1.485 ms | -35% |
+| `st09f3`, 2,000 presents, 3 runs | 1.494 ms | 1.138 ms | -24% |
+
+Old and new builds make the same cache decisions: over 1,500 presents of
+`st00`, `st01` and `st09f3` the counts of hits (82,580, 133,191 and 69,657) and
+misses (83, 225 and 208) are equal.
+
+With a pack a texture is still hashed twice, once for the pack's key and once
+for the cache. The second time it is already in the CPU cache and takes about
+30 samples against 150-170 for the first, so one shared hash would gain little.
+A pack that has every menu size and no match costs 0.020 ms per present.
+
+In 3D scenes Vulkan frames are not repeatable, before and after this change:
+from run to run up to about 2,000 of the 130,560 pixels differ, nearly all by
+one step of the 5-bit target. Menus, loading screens and game state repeat
+exactly. It also happens at 1x, with `SR_VULKAN_SYNC_TEXTURE_DECODE=1` and with
+`SR_GPU_TNL=0`. The cause is not known.
+
+D3D12 already hashed textures in 32-byte steps. Its hash of framebuffer memory
+(`target_cpu_hash`) still goes byte by byte.
 
 ## Ranked improvement opportunities
 
